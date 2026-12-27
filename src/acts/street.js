@@ -8,6 +8,7 @@ import { town, palm, ConeGuy } from '../gl/casbah.js';
 import { wordGeometry } from '../gl/words.js';
 import { canvasTex, drawFrieze, FRIEZE } from '../gl/textures.js';
 import { makeSky } from '../gl/engine.js';
+import { Hanger } from '../gl/rope.js';
 import { SCALE } from './tunnel.js';
 
 const RIM = .51; // height of the torn edge on the bag
@@ -35,9 +36,7 @@ export class Street {
     this.guys = [[-1.3, -.68, .72, 1, .34], [-.66, -.8, .86, .74, .16], [1.86, -1.02, -.02, .8, -.3]].map(([x, y, z, s, ry], i) => { const c = new ConeGuy(lib.geo.cone, lib.mat, i + 1); c.base = y; c.s = s; c.group.position.set(x, y, z); c.group.rotation.y = ry; g.add(c.group); return c; });
 
     this.bag = makeBag('mhajeb', { lib, hi: true, inside: true }); this.holder = new THREE.Group(); this.holder.add(this.bag.group); this.bag.group.scale.setScalar(S); g.add(this.holder);
-    const ropeT = canvasTex(64, 64, (c) => { c.fillStyle = '#b98a4c'; c.fillRect(0, 0, 64, 64); c.strokeStyle = '#6e4a1f'; c.lineWidth = 9; for (let i = -1; i < 4; i++) { c.beginPath(); c.moveTo(-10, i * 32 + 32); c.lineTo(74, i * 32); c.stroke(); } }, { repeat: true }); ropeT.repeat.set(1, 34);
-    this.rope = new THREE.Mesh(new THREE.CylinderGeometry(.022, .022, 1, 10, 1), new THREE.MeshStandardMaterial({ map: ropeT, roughness: 1 })); this.rope.geometry.translate(0, -.5, 0); this.rope.position.copy(PIVOT); g.add(this.rope);
-    const clip = (this.clip = new THREE.Mesh(new THREE.TorusGeometry(.045, .012, 8, 20), new THREE.MeshStandardMaterial({ color: '#d8dbe2', metalness: 1, roughness: .25 }))); clip.position.y = .62 * S; this.holder.add(clip);
+    this.rig = new Hanger(); g.add(this.rig.group); { const P = this.bag.body.geometry.attributes.position, k = 176 * 129 + 64; this.hook = new THREE.Vector3(P.getX(k), P.getY(k), P.getZ(k)).multiplyScalar(S); this.hook.y += .014; } this.hk = new THREE.Vector3(); // the middle of the top seal
 
     this.word = new THREE.Mesh(wordGeometry('rifkus', { depth: .26, bevel: .03 }), [new THREE.MeshPhysicalMaterial({ color: '#8a7410', roughness: .3, clearcoat: 1, clearcoatRoughness: .2, emissive: '#ffd90a', emissiveIntensity: .8, fog: false }), new THREE.MeshStandardMaterial({ color: '#0d4f9e', roughness: .45, emissive: '#0d4f9e', emissiveIntensity: .5, fog: false })]); this.word.scale.setScalar(0); this.wk = 0; g.add(this.word);
     this.conf = new Confetti(); g.add(this.conf.m);
@@ -78,7 +77,7 @@ export class Street {
   release(instant = false) {
     if (this.state === 'free') return; this.state = 'free'; this.joy = 1; const { fx } = this.app.eng;
     this.from = this.pos.clone(); this.fromA = this.ang; this.k = 0; gsap.killTweensOf(this, 'k,day'); gsap.to(this, { k: 1, duration: instant ? .01 : .9, ease: 'elastic.out(1,.55)' });
-    gsap.to(this, { day: 1, duration: instant ? .5 : 1.5, ease: 'power2.inOut' }); gsap.to(this, { ropeK: 0, duration: .5 });
+    gsap.to(this, { day: 1, duration: instant ? .5 : 1.5, ease: 'power2.inOut' }); gsap.to(this, { ropeK: 0, duration: .7, ease: 'none' });
     if (!instant) { gsap.fromTo(fx.uPunch, { value: .5 }, { value: 0, duration: 1.1, ease: 'sine.out' }); this.conf.fire(0, .3, -.6); this.popT = 0; this.app.sfx.win(); }
   }
 
@@ -88,10 +87,8 @@ export class Street {
     const b = this.holder;
     if (this.state !== 'free') {
       const th = this.theta(this.tm), L = LEN * lerp(-.25, 1, this.dropK); this.pos.set(PIVOT.x + Math.sin(th) * L, PIVOT.y - Math.cos(th) * L, 0); this.ang = th * 1.12 + Math.cos(OMEGA * this.tm + 1.2) * .06;
-      this.rope.visible = true; this.rope.rotation.z = th; this.rope.scale.y = Math.max(.01, L - .62 * S);
     } else { this.pos.lerpVectors(this.from || REST, REST, this.k); this.ang = lerp(this.fromA || 0, 0, this.k); }
-    if (this.state === 'free') { this.rope.scale.y = Math.max(.001, (LEN - .62 * S) * this.ropeK); this.rope.visible = this.ropeK > .02; }
-    this.clip.visible = this.state !== 'free';
+    if (this.state !== 'free') { const c = Math.cos(this.ang), s = Math.sin(this.ang), h = this.hook; this.rig.group.visible = true; this.rig.hang(this.hk.set(this.pos.x + h.x * c - h.y * s, this.pos.y + h.x * s + h.y * c, this.pos.z + h.z), this.ang, PIVOT, t); } else { this.rig.group.visible = this.ropeK > .01; this.rig.go(1 - this.ropeK); }
 
     // Day/night
     const d = this.day, m = (k) => this.c.copy(NIGHT[k]).lerp(DAY[k], d), v = this.sky.u;

@@ -51,6 +51,7 @@ It plays as one continuous shot. Each scene hands the chip to the next one, with
 - The ring on the spit (gravity, friction, slope of the bar): `src/gl/spit.js`
 - The travelling chip and its shapes: `src/gl/herochip.js`
 - The packs, inside and out: `src/gl/bag.js`
+- The rope, ring and clip the first pack hangs from: `src/gl/rope.js`
 - The number of packs at the end and where they sit: `PACKS` in `src/acts/terrace.js`
 - Pack pictures: `public/packs/`
 
