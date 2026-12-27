@@ -17,10 +17,20 @@ export function surface(mat, u, glsl, sx, sy) {
   mat.customProgramCacheKey = () => id; const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.receiveShadow = true; return m;
 }
 
+// A touch leaves a swing, a squeeze, a hop and whole turns behind. They die out by themselves, and several add up
+export class Kick {
+  constructor() { this.a = []; this.o = { x: 0, y: 0, z: 0, sq: 0, turn: 0 }; }
+  hit(t, dir, { push = .2, sq = .16, turn = 0, hop = 0 } = {}) { if (this.a.length < 6) this.a.push({ t, x: dir.x * push, y: dir.y * push, z: dir.z * push, sq, turn, hop }); }
+  at(t) { const { o, a } = this; o.x = o.y = o.z = o.sq = o.turn = 0; for (let i = a.length; i--;) { const k = a[i], s = Math.max(0, t - k.t); if (s > 2.6) { a.splice(i, 1); continue; } const w = Math.sin(s * 9) * Math.exp(-s * 2.8), h = Math.min(1, s / .55); o.x += k.x * w; o.y += k.y * w + k.hop * 4 * h * (1 - h); o.z += k.z * w; o.sq += k.sq * Math.sin(s * 19) * Math.exp(-s * 5); o.turn += k.turn * 6.28319 * (1 - (1 - Math.min(1, s / 1.5)) ** 3); } return o; }
+  get still() { return !this.a.length; }
+}
+const away = new THREE.Vector3();
 // Things that hang in the air and drift past as you scroll. Each spot: x, y, z, size, drift speed, resting angles
 export class Drift {
-  constructor(parent, make, spots, seed = 1) { const r = rng(seed); this.a = spots.map(([x, y, z, s = 1, k = 1.4, a], i) => { const o = make(i, r); o.scale.multiplyScalar(s); parent.add(o); o.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return { o, x, y, z, k, a: a || [r() * 6, r() * 6, r() * 6], p: r() * 6 }; }); }
-  update(l, t) { for (const c of this.a) { c.o.position.set(c.x + Math.sin(t * .5 + c.p) * .07, c.y + (l - .35) * c.k * 1.3 + Math.sin(t * .8 + c.p) * .08, c.z); c.o.rotation.set(c.a[0] + Math.sin(t * .55 + c.p) * .22 + l * .5, c.a[1] + Math.sin(t * .4 + c.p * 2) * .45 + l * .9, c.a[2] + Math.sin(t * .6 + c.p * 3) * .16); } }
+  constructor(parent, make, spots, seed = 1) { const r = rng(seed); this.a = spots.map(([x, y, z, s = 1, k = 1.4, a], i) => { const o = make(i, r); o.scale.multiplyScalar(s); parent.add(o); o.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); return { o, x, y, z, k, a: a || [r() * 6, r() * 6, r() * 6], p: r() * 6, s: o.scale.x, hv: 0, kick: new Kick(), i }; }); }
+  // Offers every piece to the finger. say(i, point, piece) adds what is special about it: its sound, its juice
+  touch(P, app, say) { for (const c of this.a) if (c.o.visible) P.box(c.o, (p, x) => { c.kick.hit(app.T, away.subVectors(c.o.position, p).setZ(-.35).normalize(), { push: .3, turn: Math.random() < .5 ? 1 : -1 }); say(c.i, p, c, x); }, c); }
+  update(l, t, hot) { for (const c of this.a) { c.o.position.set(c.x + Math.sin(t * .5 + c.p) * .07, c.y + (l - .35) * c.k * 1.3 + Math.sin(t * .8 + c.p) * .08, c.z); c.o.rotation.set(c.a[0] + Math.sin(t * .55 + c.p) * .22 + l * .5, c.a[1] + Math.sin(t * .4 + c.p * 2) * .45 + l * .9, c.a[2] + Math.sin(t * .6 + c.p * 3) * .16); c.hv += ((hot === c ? 1 : 0) - c.hv) * .16; if (c.kick.still && c.hv < .002) { if (c.moved) { c.moved = false; c.o.scale.setScalar(c.s); } continue; } const k = c.kick.at(t), s = c.s * (1 + c.hv * .09); c.moved = true; c.o.position.x += k.x; c.o.position.y += k.y; c.o.position.z += k.z; c.o.rotation.y += k.turn; c.o.scale.set(s * (1 + k.sq), s * (1 - k.sq), s * (1 + k.sq)); } }
 }
 export const edible = (rough = .45, coat = .3, o = {}) => new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: rough, clearcoat: coat, clearcoatRoughness: .3, ...o });
 

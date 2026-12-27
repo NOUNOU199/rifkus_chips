@@ -10,6 +10,8 @@ import { canvasTex, drawFrieze, FRIEZE } from '../gl/textures.js';
 import { makeSky } from '../gl/engine.js';
 import { dawn, dawnUniforms } from '../gl/dawn.js';
 import { SCALE } from './tunnel.js';
+import { Kick } from '../gl/kit.js';
+import { PACK } from '../poke.js';
 
 const RIM = .51; // height of the torn edge on the bag
 const S = 1.25, REST = new THREE.Vector3(0, .2, 0);
@@ -51,7 +53,7 @@ export class Street {
     this.word = new THREE.Mesh(wordGeometry('rifkus', { depth: .26, bevel: .03 }), [new THREE.MeshPhysicalMaterial({ color: '#8a7410', roughness: .3, clearcoat: 1, clearcoatRoughness: .2, emissive: '#ffd90a', emissiveIntensity: .8, fog: false }), new THREE.MeshStandardMaterial({ color: '#0d4f9e', roughness: .45, emissive: '#0d4f9e', emissiveIntensity: .5, fog: false })]); g.add(this.word);
     this.burst = new Burst([lib.geo.cone, lib.geo.cone, lib.geo.leaf], lib.mat, 84, { seed: 21, speed: [1.8, 3.9], cone: .46, g: 4, scale: [.13, .24] }); g.add(this.burst.group);
 
-    this.up = 0; this.wk = 0; this.c = C('#000'); this.pos = REST.clone(); this.bq = new THREE.Vector2();
+    this.kick = new Kick(); this.wkick = new Kick(); this.up = 0; this.wk = 0; this.c = C('#000'); this.pos = REST.clone(); this.bq = new THREE.Vector2();
     this.cam = track([[T0, [.5, .2, 6.2]], [-.3, [.5, .16, 5.7]], [0, [.5, .12, 4.6]], [.2, [.5, .1, 4.1]], [.42, [-.15, .75, 3.9]], [.62, [0, 1.15, 4.3]], [.78, [0, 2.5, 2.7]], [.9, [0, 2.6, 1.2]], [1, [0, 2.4, .6]]]);
     this.look = track([[T0, [.5, .28, 0]], [-.3, [.5, .42, 0]], [0, [.5, .14, 0]], [.2, [.42, .16, 0]], [.42, [0, .5, 0]], [.62, [0, .85, 0]], [.78, [0, .84, 0]], [.9, [0, .7, 0]], [1, [0, .5, 0]]]);
     this.unit = 1 / SCALE; this.mouth = new THREE.Vector3(0, REST.y + RIM * S, -.05 * S); this.turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2); this.back = this.turn.clone().invert(); this.tp = new THREE.Vector3(); this.tq = new THREE.Quaternion(); this.sp = new THREE.Vector3(); this.sq = new THREE.Quaternion();
@@ -86,7 +88,7 @@ export class Street {
   }
 
   update(ph, pt, dt, t) {
-    const { app } = this, eng = app.eng, cam = eng.camera, b = this.holder, p = pt > 0 ? pt : (1 - ph) * T0, still = 1 - sseg(p, 0, .1), mx = app.mouse.x, my = app.mouse.y;
+    const { app } = this, eng = app.eng, cam = eng.camera, b = this.holder, p = (this.p = pt > 0 ? pt : (1 - ph) * T0), still = 1 - sseg(p, 0, .1), mx = app.mouse.x, my = app.mouse.y;
 
     // Camera: one crane shot. It follows the pack up, closes in, then settles onto the tunnel's own path before it reaches the mouth
     const c = this.cam(p, []), l = this.look(p, []), w = 1 - sseg(p, .66, .84); if (eng.portrait) { c[2] = lerp(c[2], c[2] * 1.42, w); c[0] -= c[0] * w; l[0] *= 1 - w; c[1] -= .34 * w; l[1] -= .34 * w; }
@@ -100,7 +102,7 @@ export class Street {
     this.palms.forEach((m, i) => (m.userData.leaf.rotation.z = Math.sin(t * .8 + i) * .035)); const m = (k) => this.c.copy(NIGHT[k]).lerp(DAY[k], d);
     this.hemi.color.copy(m('hemiA')); this.hemi.groundColor.copy(m('hemiB')); this.hemi.intensity = lerp(1.35, 1.05, d); this.key.color.copy(m('key')); this.key.intensity = lerp(1.7, 2.1, d);
     this.rim.position.set(this.pos.x - 1.8 * big, this.pos.y + 1.2 * big, this.pos.z - 1.6 * big); this.rim.distance = 9 * big; this.rim.intensity = lerp(16, 12, d) * big ** 1.6 * lerp(1, .4 * smooth(this.up), this.far); this.bag.mats.forEach((k) => (k.emissiveIntensity = .3 * this.far));
-    eng.scene.fog.color.copy(m('fog')); eng.scene.fog.near = 9; eng.scene.fog.far = lerp(58, 74, d); eng.scene.environment = eng.mixEnv(app.envs.night, app.envs.day, d); eng.scene.environmentIntensity = lerp(.85, .42, d);
+    eng.scene.fog.color.copy(m('fog')); eng.scene.fog.near = 9; this.day = d; eng.scene.fog.far = lerp(58, 74, d); eng.scene.environment = eng.mixEnv(app.envs.night, app.envs.day, d); eng.scene.environmentIntensity = lerp(.85, .42, d);
 
     // The cones sleep on the wall until the light gets to them
     this.guys.forEach((g, i) => { const s = g.group.position, z = o.z - s.z, x = (s.x - o.x) / z, y = (g.base - o.y) / z, on = (1 - sseg(Math.hypot(x - q.x, y - q.y), R - .22, R)) * sseg(p, T0, -.43); g.update(dt, t, on, p < 0 ? (q.x - x) * 3 : null, 1); g.group.visible = p < .8; s.y -= sseg(p, .58, .74) * 2.4 + (i === 2 ? sseg(p, 0, .12) * 1.6 : 0); });
@@ -111,11 +113,22 @@ export class Street {
     const peel = seg(p, .4, .6), tilt = sseg(p, .36, .5) * (1 - sseg(p, .66, .8)) * .16; u.uPeel.value = peel; u.uOpen.value = sseg(p, .46, .68); u.uTear.value = p > .395 ? 1 : 0; this.bag.strip.visible = p > .395 && p < .84; u.uVoid.value = sseg(p, .62, .76) + sseg(p, .8, .88);
     const fly = seg(p, .56, .78); this.bag.strip.position.set(fly * 2.4, fly * 2.1 - fly * fly * 1.1, fly * 1.6); this.bag.strip.rotation.set(fly * 4, fly * 3, fly * -5);
     b.position.copy(this.pos); b.position.y += Math.sin(t * 1.5) * .025 * still * big; b.scale.setScalar(big); b.rotation.set(tilt + my * .12 * still + this.lean * .2, YAW(p) + mx * .32 * (1 - sseg(p, .62, .74)), Math.sin(t * .9) * .018 * still - this.lean * .2); u.uWind.value = .04 * still;
+    if (!this.kick.still) { const k = this.kick.at(t); b.position.x += k.x * big; b.position.y += k.y * big; b.position.z += k.z * big; b.rotation.z -= k.x * .9; b.rotation.x += k.z * .5; b.scale.set(big * (1 + k.sq), big * (1 - k.sq), big * (1 + k.sq * 1.4)); }
     this.burst.group.position.set(0, REST.y + .55 * S, 0); this.burst.set((p - .5) * 6.6); if (p > .84) this.burst.group.visible = false;
 
     eng.bloom.strength = lerp(.42, .12, d); eng.fx.uCon.value = lerp(.35, .3, d); eng.fx.uSat.value = .14; eng.fx.uHeat.value = 0; this.stick(cam, eng, t, this.wk * (1 - sseg(p, -.35, -.13))); eng.fx.uVig.value = lerp(.5, .25, d);
   }
   arrive() {}
+  // Before it tears, the packet only squeezes and hops; once it is open, chips fly out of it. The cones wake up, the name turns over
+  touch(P) {
+    const { app, p, size: K } = this, { fx, sfx } = app, C = ['#ffd27a', '#e07a1c'];
+    if (p < .8) P.box(this.bag.group, (q, x) => {
+      this.kick.hit(app.T, this.sp.subVectors(this.pos, q).setZ(-.3 * K).normalize(), { push: .14, sq: .1, hop: .12 }); sfx.play('foil', { pan: x, g: 1.3 }); sfx.play('rattle', { pan: x, at: .05 });
+      if (p > .5) { sfx.play('toss', { pan: x, g: .8 }); fx.burst('cone', this.mouth, 8, { size: .22, speed: 1, up: 3.6, from: .15, g: 5.4, life: 1.5 }); } fx.burst('crumb', q, 10, { col: C, size: .018, speed: 1.2, up: 1, g: 4, k: K });
+    }, this, PACK);
+    for (const g of this.guys) if (g.group.visible) P.ball(g.group.position, .4 * g.s, (q, x) => { g.hop(app.T); sfx.play('giggle', { pan: x, rate: 1.25 - g.s * .25 }); sfx.play('pop', { pan: x, g: .5 }); }, g);
+    if (this.word.visible) P.box(this.word, (q, x) => { this.wkick.hit(app.T, this.sp.set(0, 0, 0), { sq: .2, turn: 1, hop: .16 }); sfx.play('doum', { pan: x }); sfx.play('tek', { pan: x, at: .16 }); sfx.play('tek', { pan: x, at: .3 }); }, this.word);
+  }
 
   // The 3D name sits exactly where the DOM headline is, whatever the viewport. It comes up after the pack and goes back down as the pack takes off
   stick(cam, eng, t, k) {
@@ -123,6 +136,6 @@ export class Street {
     const r = el.getBoundingClientRect(); if (!r.width || r.bottom < -r.height) { w.visible = false; return; }
     const D = 4.2, hh = Math.tan(cam.fov * Math.PI / 360) * D, s = (r.width / eng.h) * 2 * hh / (w.geometry.boundingBox.max.x - w.geometry.boundingBox.min.x);
     cam.updateMatrixWorld(); w.position.set(((r.left + r.width / 2) / eng.w * 2 - 1) * hh * eng.aspect, -((r.top + r.height * .4) / eng.h * 2 - 1) * hh - (1 - k) * hh * 1.7, -D).applyMatrix4(cam.matrixWorld);
-    w.quaternion.copy(cam.quaternion); w.rotateY(Math.sin(t * 1.1) * .16 - .1 + this.app.mouse.x * .2); w.rotateX(Math.sin(t * .8) * .06 + .05); w.rotateX((1 - k) * .6); w.scale.setScalar(s * .96);
+    w.quaternion.copy(cam.quaternion); w.rotateY(Math.sin(t * 1.1) * .16 - .1 + this.app.mouse.x * .2); w.rotateX(Math.sin(t * .8) * .06 + .05); w.rotateX((1 - k) * .6); w.scale.setScalar(s * .96); if (!this.wkick.still) { const q = this.wkick.at(t); w.translateY(q.y * hh); w.rotateX(-q.turn); w.scale.multiply(this.sp.set(1 + q.sq, 1 - q.sq, 1 + q.sq)); }
   }
 }

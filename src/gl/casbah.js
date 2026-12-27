@@ -82,10 +82,13 @@ export class ConeGuy {
     this.flameU = { uT: { value: 0 }, uK: { value: 0 } };
     this.flame = new THREE.Mesh(new THREE.PlaneGeometry(.42, .62), flameMat(this.flameU)); this.flame.position.set(0, .82, .02); this.group.add(this.flame);
   }
+  // Somebody tapped it: it wakes up, jumps, and turns right round
+  hop(t) { this.h0 = t; this.ry ??= this.group.rotation.y; }
   update(dt, t, joy, gaze = null, sleep = 0) {
+    const ha = t - (this.h0 ?? -9), hu = Math.min(1, ha / .7); if (ha < 1.9) joy = 1; if (ha < 1.2) this.group.rotation.y = this.ry + 6.28319 * (1 - (1 - Math.min(1, ha / .95)) ** 3);
     this.gz = (this.gz || 0) + (THREE.MathUtils.clamp(gaze ?? Math.sin((t + this.seed) * .6) * .5, -1, 1) - (this.gz || 0)) * (1 - Math.exp(-9 * dt));
     this.joy += (joy - this.joy) * (1 - Math.exp(-7 * dt)); const j = this.joy, T = t + this.seed * 1.7, z = sleep * Math.max(0, 1 - j * 2.5) ** 2, blink = Math.max(0, 1 - Math.abs(((T * .37) % 1) - .5) * 60) * (1 - z);
-    this.group.position.y = this.base + Math.abs(Math.sin(T * 6.2)) * .17 * j; this.group.rotation.z = Math.sin(T * 6.2) * .09 * j + Math.sin(T * .9) * .025 * (1 - j); this.group.rotation.x = z * (.13 + .03 * Math.sin(T * 1.7)); const sq = 1 - .06 * j * Math.cos(T * 12.4) + .035 * z * Math.sin(T * 1.7); this.group.scale.set(this.s / sq, this.s * sq, this.s);
+    this.group.position.y = this.base + Math.abs(Math.sin(T * 6.2)) * .17 * j + 4 * hu * (1 - hu) * .62 * this.s; this.group.rotation.z = Math.sin(T * 6.2) * .09 * j + Math.sin(T * .9) * .025 * (1 - j); this.group.rotation.x = z * (.13 + .03 * Math.sin(T * 1.7)); const sq = 1 - .06 * j * Math.cos(T * 12.4) + .035 * z * Math.sin(T * 1.7); this.group.scale.set(this.s / sq, this.s * sq, this.s);
     this.eyes.forEach(({ e, pup, lid, lash, s }) => { lid.rotation.x = THREE.MathUtils.lerp(.42 + 1.1 * z, -.95, j) + blink * 1.2; lid.rotation.z = s * .28 * (1 - j) * (1 - z); const x = this.gz * .032 * (1 - z), y = -.012 + .016 * j, d = Math.sqrt(.066 ** 2 - x * x - y * y); pup.position.set(x, y, d); pup.rotation.set(-Math.atan2(y, d), Math.atan2(x, d), 0); lash.visible = z > .01; lash.scale.setScalar(.75 + .25 * Math.sqrt(z)); e.scale.setScalar(1 + .22 * j); });
     this.sad.visible = j < .5; this.sad.scale.set(1 - .55 * z, 1 - 1.7 * z, 1); this.sad.position.y = -.2 * z; this.happy.visible = j >= .5; this.happy.scale.setScalar(.6 + .5 * j);
     this.arms.forEach(({ a, s }) => (a.rotation.z = s * (j * (2.1 + Math.sin(T * 12) * .35)))); this.flameU.uK.value = j; this.flameU.uT.value = t; this.flame.visible = j > .05;

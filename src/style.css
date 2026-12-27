@@ -10,6 +10,7 @@ html::-webkit-scrollbar { display: none; }
 body { color: var(--white); font: 400 clamp(1.02rem, 1.25vw, 1.35rem)/1.7 Readex, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
 body.loading { height: 100vh; overflow: hidden; }
 #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+html.hot { cursor: pointer; }
 main { position: relative; pointer-events: none; }
 main button, main a { pointer-events: auto; }
 .act { height: calc(var(--h) * 1vh); height: calc(var(--h) * 1lvh); }
@@ -62,7 +63,7 @@ header > * { pointer-events: auto; }
 
 .end { inset: 7vh 0 auto; text-align: center; display: grid; justify-items: center; }
 .end h2 { font-size: clamp(2.7rem, 6vw, 6.2rem); max-width: 16ch; }
-.end .row { position: fixed; bottom: 9vh; display: flex; flex-wrap: wrap; gap: 1rem 1.6rem; justify-content: center; }
+.end .row { position: fixed; inset: auto var(--pad) 7.5vh calc(var(--pad) + 4.6rem); display: flex; flex-wrap: wrap; gap: 1rem 1.6rem; justify-content: space-between; } /* in the corners, so the chips on the tray stay in reach */
 .btn.me { display: inline-flex; align-items: center; gap: .4em; color: var(--white); background: var(--blue); box-shadow: 0 0 0 .16em var(--yellow), 0 .3em 0 .16em var(--deep); }
 .btn.me:hover { background: #1560b8; }
 .beat.on .btn.me:active { box-shadow: 0 0 0 .16em var(--yellow), 0 .08em 0 .16em var(--deep); }
@@ -92,7 +93,7 @@ body.film header, body.film #cord { opacity: 0; pointer-events: none; }
   .fl h3 { font-size: clamp(3.4rem, 17vw, 7rem); }
   .roof { inset: auto 1rem 9vh; }
   .end { inset: 11vh 1rem auto; }
-  .end .row { bottom: 12vh; } .end small { bottom: 2.5vh; }
+  .end .row { inset: auto 1rem 10.5vh; flex-direction: column; align-items: center; gap: .9rem; } .end .btn { font-size: 1.25rem; margin: 0; } .end small { bottom: 1.6vh; }
 }
 @media (prefers-reduced-motion: reduce) {
   .beat > * { transform: none !important; transition: none !important; }

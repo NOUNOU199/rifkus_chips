@@ -60,8 +60,13 @@ export class Tunnel {
   update(p, dt, t, from) {
     const { app } = this, eng = app.eng, cam = eng.camera; if (!from) this.pose(p, cam.position, cam.quaternion); const z = cam.position.z, fog = eng.scene.fog;
     this.key.position.set(1.6, 4, z + 4); this.key.target.position.set(0, 0, z - 6); this.lamp.position.set(0, .3, z - 6.4); this.glow.value = 1 - sseg(p, .34, .56); { const k = 1 - sseg(p, .6, .85); this.hemi.intensity = lerp(.9, 1.1, k); this.lamp.intensity = 4.5; }
-    for (const c of this.sw) { this.q.setFromAxisAngle(c.ax, c.lie ? c.o : t * c.w + c.o + p * 5); this.v.copy(c.p); if (!c.lie) { this.v.x += Math.sin(t * .4 + c.o) * .07; this.v.y += Math.cos(t * .5 + c.o) * .07; } this.sv.setScalar(c.s); c.m.setMatrixAt(c.i, this.mx.compose(this.v, this.q, this.sv)); } this.meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
+    for (const c of this.sw) { this.q.setFromAxisAngle(c.ax, c.lie ? c.o : t * c.w + c.o + p * 5); this.v.copy(c.p); if (!c.lie) { this.v.x += Math.sin(t * .4 + c.o) * .07; this.v.y += Math.cos(t * .5 + c.o) * .07; } { const a = c.eat === undefined ? 9 : t - c.eat; this.sv.setScalar(c.s * (a < 9 ? Math.max(1 - a / .08, sseg(a, 3.4, 4), 0) : 1) * (app.hot === c ? 1.12 : 1)); } c.m.setMatrixAt(c.i, this.mx.compose(this.v, this.q, this.sv)); } this.meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
     fog.color.copy(this.fog); fog.near = 9; fog.far = 62; eng.scene.environment = app.envs.lining; eng.scene.environmentIntensity = 1; eng.scene.environmentRotation.set(0, 0, 0); eng.bloom.strength = .14; eng.fx.uVig.value = .34; eng.fx.uCon.value = .28; eng.fx.uSat.value = .12; eng.fx.uHeat.value = 0;
+  }
+  // Every loose chip in here can be eaten; another one is there a little later. The bag itself just crinkles
+  touch(P) {
+    const { app } = this, { fx, sfx } = app, z = P.ray.origin.z; for (const c of this.sw) { const d = z - c.p.z; if (d < .8 || d > 22 || app.T - (c.eat ?? -9) < 4) continue; P.ball(c.p, c.s * .66, (q, x) => { c.eat = app.T; sfx.play('bite', { pan: x }); sfx.play('crumb', { pan: x, at: .08 }); fx.burst('crumb', c.p, 20, { col: ['#ffcf72', '#e08a2a', '#ffe9b8'], size: .035, speed: 1.5, up: .8, g: 3 }); }, c); }
+    P.at(this.v.copy(P.ray.origin).addScaledVector(P.ray.direction, 24), (q, x) => sfx.play('foil', { pan: x, g: .8 }), null);
   }
   arrive() { const { eng } = this.app; this.app.street.toTunnel(eng.camera, this.v, this.q2 ||= new THREE.Quaternion()); eng.camera.position.copy(this.v); eng.camera.quaternion.copy(this.q2); eng.camera.updateMatrixWorld(); }
 }

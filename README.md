@@ -19,6 +19,17 @@ Then open the address it prints. `npm run build` writes the finished site to `di
 - Add `?hq` to stop the page from lowering its resolution to stay smooth (`?hq&auto=45` works too). Use it only when nothing heavy is running on the computer.
 - Click the page once before filming, because browsers only allow sound after a click.
 
+## Things to click
+
+A click (or a tap on a phone) works on almost everything. Nothing on the page says so, but the cursor turns into a hand.
+
+- **Everywhere:** the big chip gets a bite taken out of its edge, which closes again after two seconds
+- **Opening:** the pack hops and crinkles, the cones wake up and jump, the name turns over
+- **Inside the bag:** the loose chips can be eaten
+- **Flavours:** the pack throws out its own chips, and every piece of food jumps, turns and leaves crumbs or drops. Also the hen, chicks, clouds and sun (Chicken), the sauce (Ketchup), the rings, the roast and the coals (Poulet rôti), the ground (Kornix), the tiled wall (Mhajeb) and the flames (Harissa)
+- **Rooftop:** the packs swing on their pegs, the washing flaps
+- **Last table:** loose chips are eaten and new ones fall from above, packs pour out their own chips, the big chip changes shape, the cones jump, the wood sounds like a darbuka, the tray rings, the neon sign goes out and comes back, and the string lights play notes. Until somebody touches something, a chip on the tray hops now and then
+
 ## Order of the page
 
 It plays as one continuous shot. Each scene hands the chip to the next one, with no cuts or fades to black.
@@ -55,5 +66,9 @@ It plays as one continuous shot. Each scene hands the chip to the next one, with
 - How the town turns from night to day: `src/gl/dawn.js`
 - The number of packs at the end and where they sit: `PACKS` in `src/acts/terrace.js`
 - Pack pictures: `public/packs/`
+- What each click does: the `touch` and `poke` parts of the files in `src/acts/`. The click itself is handled in `src/poke.js`, and crumbs and flying chips in `src/gl/fx.js`
+- Sounds: `src/sound.js` (when they play, and how loud: `CUE` and `BED` at the top) and `public/sounds/`
 
 The logo and pack pictures belong to Rifkus. The backs of the bags are drawn for this concept and are not the real ones.
+
+Bites, crunches, knocks and splashes are recordings by Gravity Sound (licence CC BY 4.0). If you publish the site, keep `public/sounds/CREDITS.txt` with it.

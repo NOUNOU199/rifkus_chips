@@ -10,7 +10,9 @@ import { makeBag } from '../gl/bag.js';
 import { fbm } from '../gl/chips.js';
 import { flameMat } from '../gl/casbah.js';
 import { canvasTex, clayNormal } from '../gl/textures.js';
-import { backdrop, colU, surface, Drift, toon, inked, edible, faced } from '../gl/kit.js';
+import { backdrop, colU, surface, Drift, Kick, toon, inked, edible, faced } from '../gl/kit.js';
+import { KIND } from '../gl/fx.js';
+import { PACK } from '../poke.js';
 import { food, spill, PEP, OLI } from '../gl/sculpt.js';
 import { SEAM } from '../gl/engine.js';
 import { Catch, Strings, cover } from '../gl/strings.js';
@@ -24,13 +26,23 @@ class World {
   constructor(app, f, look) {
     this.app = app; this.f = f; this.group = new THREE.Group(); this.look = { hemiA: '#fff', hemiB: '#888', hemi: 1, key: '#fff', keyI: 2.4, keyP: [2.6, 4.2, 5], p1: ['#fff', 0, 0, 0, 0], p2: ['#fff', 0, 0, 0, 0], env: 'noon', envI: .5, fog: ['#000', 30, 90], toon: 0, hot: 0, bloom: .06, vig: .2, con: .28, sat: .14, goo: f.main, ...look };
     for (const k of ['hemiA', 'hemiB', 'key']) this.look[k] = new THREE.Color(this.look[k]); for (const k of ['p1', 'p2', 'fog']) this.look[k][0] = new THREE.Color(this.look[k][0]);
-    this.bag = makeBag(f.id, { lib: app.lib, hi: true }); this.holder = new THREE.Group(); this.holder.add(this.bag.group); this.group.add(this.holder); this.build(app);
+    this.bag = makeBag(f.id, { lib: app.lib, hi: true }); this.holder = new THREE.Group(); this.holder.add(this.bag.group); this.group.add(this.holder); this.kick = new Kick(); this.build(app);
   }
   place(l, t) { // the pack turns to face you as its page comes up
     let e = sseg(l, -.3, .12); const { eng, mouse, vel } = this.app, pt = eng.portrait, i = FLAVORS.indexOf(this.f), s = pt ? 1.3 : 1.78, x = pt ? -.32 : -1.32 * Math.min(1.12, eng.aspect);
     if (!i) e = sseg(l, -1.1, .1); const z = this.front ?? -.45, m = (7 - z) / 7.45; this.holder.position.set(x * m, (lerp(-.9, pt ? .86 : .12, e) + Math.sin(t * 1.1 + i) * .04) * m, z); this.holder.scale.setScalar(s * m); // same size on screen however close it stands
     this.holder.rotation.set(mouse.y * -.08, (1 - e) * 1.05 + (pt ? .2 : .3) + mouse.x * .22 + Math.sin(t * .6 + i) * .06, (i % 2 ? -.07 : .09) + clamp(vel * -.003, -.1, .1)); this.bag.u.uTime.value = t;
+    if (!this.kick.still) { const k = this.kick.at(this.app.T), h = this.holder; h.position.x += k.x; h.position.y += k.y; h.position.z += k.z; h.rotation.z += k.x * -.9; h.rotation.x += k.z * .5; h.scale.set(s * m * (1 + k.sq), s * m * (1 - k.sq), s * m * (1 + k.sq * 1.4)); }
   }
+  // The packet: a squeeze, and a handful of its own chips jumps out of the top
+  touch(P) {
+    const { app } = this, { fx, sfx } = app; P.box(this.bag.group, (p, x) => {
+      const h = this.holder, top = V(0, .5, -.05).applyMatrix4(this.bag.group.matrixWorld), n = FLAVORS.indexOf(this.f); this.kick.hit(app.T, V(h.position.x - p.x, .2, -.5).normalize(), { push: .16, sq: .1, hop: .1 }); sfx.play('foil', { pan: x, g: 1.3 }); sfx.play('rattle', { pan: x, at: .05 }); sfx.play('pop', { pan: x, g: .6, at: .02 });
+      fx.burst(KIND[shapeOf(n)], top, 6, { size: .3, speed: 1.1, up: 3.3, from: .16, g: 6.4, life: 1.5, spin: 7, dir: V(.35, 0, .5) }); fx.burst('crumb', top, 12, { col: ['#ffd27a', '#e39a2c'], size: .022, speed: 1.2, up: 2.4, from: .2, g: 6 });
+    }, this, PACK); this.poke?.(P);
+  }
+  // One touch on a piece of food: its sound, and what flies off it. juice: [kind, colours, how many, how big]
+  bits(p, x, sound, juice, o) { const { fx, sfx } = this.app; [].concat(sound).forEach((k, i) => sfx.play(k, { pan: x, at: i * .03, ...o })); if (juice) { const [kind, col, n = 12, size = .035] = juice; fx.burst(kind, p, n, { col, size, speed: 1.5, up: 1.4, from: .08, g: 5 }); } }
   build() {} step() {}
 }
 
@@ -45,11 +57,12 @@ class Cheese extends World {
     g.add(surface(goo(), { uTime: this.T, uG: this.G }, 'vec3 W(vec2 q){ float x=(q.x-.5)*13.*(1.+4.*pow(abs(q.x-.5)*2.,8.)),v0=1.-q.y,v=max(0.,(v0-.1)/.9); float L=.72+.2*sin(x*1.1+1.)+.08*sin(x*3.1),tip=0.; for(int i=0;i<11;i++){ float f=float(i); float xi=-6.+f*1.2+.45*sin(f*7.3); float g=exp(-pow((x-xi)/(.17+.09*H(f)),2.)); L+=g*(.35+1.25*H(f+3.))*uG*(.86+.14*sin(uTime*.7+f)); tip+=g; } float z=-2.1+.34*sqrt(max(0.,1.-pow(v,9.)))+tip*.17*smoothstep(.5,.88,v)*(1.-smoothstep(.93,1.,v)); return vec3(x,2.85-v*L+max(0.,.1-v0)*60.,z); }', 340, 66));
     const fl = goo(); fl.color.set('#f59200'); Object.assign(fl, FLOOR); fl.emissiveIntensity = .1; g.add(surface(fl, { uTime: this.T, uP: this.P, uY: { value: -1.95 } }, POOL, 220, 130));
     // Strings hang from the curtain to the pool. They catch the chip as it comes out of the bag; the last three let go when it leaves
-    this.str = new Strings(g, faced(goo()), [[-.42, 1.15, .1, -.4, -.85, -.13, .52], [-.27, .5, -.1, -.15, -.52, -.21, -.02], [-.13, .85, 0, -.36, -.1, -.17, .03], [.04, 1.5, .06, .12, -.22, -.09, .56], [.17, .45, -.12, .02, .5, -.2, 0], [.29, .8, -.05, .55, .28, -.15, -.04], [.43, 1.05, .08, .5, .95, -.11, .5]].map(([dx, w, dz, up, dn, low, high]) => ({ dx, w, dz, up, dn, low, high })), (snap) => (snap ? app.sfx.pop() : app.sfx.squish()));
+    this.str = new Strings(g, faced(goo()), [[-.42, 1.15, .1, -.4, -.85, -.13, .52], [-.27, .5, -.1, -.15, -.52, -.21, -.02], [-.13, .85, 0, -.36, -.1, -.17, .03], [.04, 1.5, .06, .12, -.22, -.09, .56], [.17, .45, -.12, .02, .5, -.2, 0], [.29, .8, -.05, .55, .28, -.15, -.04], [.43, 1.05, .08, .5, .95, -.11, .5]].map(([dx, w, dz, up, dn, low, high]) => ({ dx, w, dz, up, dn, low, high })), (snap) => app.sfx.play(snap ? 'snap' : 'squish'));
     this.dr = new Drift(g, serve(['emmental', 'edam', 'camembert', 'emmental', 'edam'], edible(.4, .35, { emissive: '#c46a00', emissiveIntensity: .06 })), [[-3.35, -.75, -.9, .78, 1.2, [.5, -.5, .12]], [.75, 1.2, -1.5, .8, 1.6, [.55, 3.5, -.2]], [1.85, -1.4, -.2, .85, 1.7, [.75, .9, .1]], [3.45, 1.15, -2.2, .95, 1.1, [.45, -.9, .1]], [-1.75, -1.5, .7, .62, 1.9, [.6, 3.0, .15]]], 3);
   }
+  poke(P) { const Y = ['#ffc02e', '#ff9d0a', '#ffdf73']; this.dr.touch(P, this.app, (i, p, c, x) => this.bits(p, x, ['squish', 'pop'], ['crumb', Y, 14, .04])); P.plane(-1.95, (p, x) => this.bits(p, x, ['blub', 'squish'], ['drop', Y, 14, .06]), 'pool', (p) => p.z > -7 && p.z < 4); }
   step(l, dt, t, c) {
-    this.T.value = t; this.G.value = lerp(.25, 1.1, sseg(l, -.2, .8)); this.P.value.copy(c.group.position); this.dr.update(l, t); const F = this.app.flavors.flight(); if (F !== this.F) { this.F = F; this.str.hang(F.point, F.S1, ...(this.app.eng.portrait ? [.5, .5] : [])); /* on a phone they pass beside the pack, not through it */ } this.str.step(dt, t, l, c, F.hit);
+    this.T.value = t; this.G.value = lerp(.25, 1.1, sseg(l, -.2, .8)); this.P.value.copy(c.group.position); this.dr.update(l, t, this.app.hot); const F = this.app.flavors.flight(); if (F !== this.F) { this.F = F; this.str.hang(F.point, F.S1, ...(this.app.eng.portrait ? [.5, .5] : [])); /* on a phone they pass beside the pack, not through it */ } this.str.step(dt, t, l, c, F.hit);
   }
 }
 
@@ -74,7 +87,15 @@ class Clay extends World {
   step(l, dt, t) {
     const n = Math.floor(t * 9), T = n / 9, j = (k) => (Math.sin(n * 12.9 + k * 78.2) * 43758.5 % 1) * .02; this.N.offset.set(n * .37 % 1, n * .61 % 1); this.N2.offset.set(n * .13 % 1, n * .29 % 1); const w = clamp(l + .1, 0, 1);
     this.hen.position.set(lerp(3.1, 1.75, sseg(l, -.2, .35)), -1.02 + Math.abs(Math.sin(T * 5)) * .05, .15); this.hen.rotation.set(j(1), Math.PI + .5 + j(2), j(3)); const pk = Math.max(0, Math.sin(T * 1.7)) ** 6; this.head.rotation.z = -pk * 1.1 + Math.sin(T * 5) * .1; this.legs.forEach((L, i) => (L.rotation.z = Math.sin(T * 5 + i * 3.14) * .35));
-    this.chicks.forEach((c, i) => { c.position.set(this.hen.position.x + .72 + i * .38, -1.5 + Math.abs(Math.sin(T * 7 + i)) * .08, .5 + (i % 2) * .22); c.rotation.set(j(i), Math.PI + .3, j(i + 4)); }); this.clouds.forEach((c, i) => { c.rotation.z = Math.sin(T * .6 + i) * .04; }); this.sun.rotation.z = T * .25; this.dr.update(l, T);
+    this.chicks.forEach((c, i) => { c.position.set(this.hen.position.x + .72 + i * .38, -1.5 + Math.abs(Math.sin(T * 7 + i)) * .08, .5 + (i % 2) * .22); c.rotation.set(j(i), Math.PI + .3, j(i + 4)); }); this.clouds.forEach((c, i) => { c.rotation.z = Math.sin(T * .6 + i) * .04; }); this.sun.rotation.z = T * .25; this.dr.update(l, T, this.app.hot);
+    // Clay jumps on nines too
+    this.pets ||= [[this.hen, .8], ...this.chicks.map((c) => [c, 1]), ...this.clouds.map((c) => [c, c.scale.x]), [this.sun, 1]].map(([o, s]) => ({ o, s, kick: new Kick(), y: o.position.y }));
+    this.pets.forEach((c, i) => { if (c.kick.still && !c.moved) return; const k = c.kick.at(T), { o, s } = c; c.moved = !c.kick.still; if (i > 3) o.position.y = c.y; o.position.y += k.y; if (i < 4) o.rotation.y += k.turn; else if (i === 7) o.rotation.z += k.turn; o.scale.set(s * (1 + k.sq), s * (1 - k.sq), s * (1 + k.sq)); });
+  }
+  poke(P) {
+    const { app } = this, up = V(0, 0, 0), w = (this.w ||= V()), pet = (i, dy, r, sound, juice, o) => { const c = this.pets[i]; P.ball(c.o.getWorldPosition(w).setY(w.y + dy), r, (p, x) => { c.kick.hit(app.T, up, { sq: .2, ...o }); this.bits(p, x, sound, juice); }, c); };
+    this.dr.touch(P, app, (i, p, c, x) => this.bits(p, x, i % 2 ? ['pop', 'tick'] : 'foil', ['crumb', i % 2 ? ['#fff6e2', '#d9c7a4'] : ['#3f8a3a', '#6fb04a'], 10, .035])); if (!this.pets) return;
+    pet(0, .05, .62, 'cluck', ['crumb', ['#fffaf0', '#ffffff', '#ffd9a8'], 12, .045], { hop: .55, turn: 1 }); [1, 2, 3].forEach((i) => pet(i, 0, .24, 'peep', ['crumb', ['#ffd83a', '#ffb91f'], 7, .025], { hop: .4, turn: -1 })); [4, 5, 6].forEach((i) => pet(i, 0, .55, ['boing', 'pop'], null, { sq: .3 })); pet(7, 0, .62, 'boing', ['crumb', ['#ffc928', '#ff9f1e'], 10, .05], { turn: 1 });
   }
 }
 
@@ -94,12 +115,16 @@ class Sauce extends World {
     g.add(surface(Object.assign(red(), FLOOR), { uTime: this.T, uP: this.P, uY: { value: -1.95 } }, POOL, 220, 130)); const cr = red(); cr.side = THREE.DoubleSide; this.H = { value: 0 }; this.crown = surface(cr, { uTime: this.T, uH: this.H }, CROWN, 360, 44); g.add(this.crown);
     this.fr = new Drift(g, serve(['tomato', 'tomatoHalf', 'tomato', 'tomatoHalf', 'basil'], edible(.2, .9)), [[-3.3, -.7, -.8, .85, 1.3, [.35, 0, .2]], [.72, 1.25, -1, .78, 1.7, [.95, 0, .25]], [3.3, 1.3, -1.9, .8, 1.1, [.3, 1, -.3]], [2.0, -1.2, .2, .8, 1.9, [1.0, .5, -.2]], [-3.2, 1.15, -.6, .7, 1.6, [.2, .2, .7]]], 5);
     this.dr = new Drift(g, (i, r) => { const m = new THREE.Mesh((this.sg ||= tear()), this.dm ||= red()); m.scale.setScalar(.05 + r() * .12); return m; }, Array.from({ length: 13 }, (_, i) => [Math.sin(i * 7.7) * 3.7, Math.cos(i * 4.1) * 1.7, -1.6 + (i % 5) * .7, 1, 1 + (i % 4) * .6]), 6);
-    this.b = Array.from({ length: 9 }, (_, i) => ({ a: i * 2.4, r: .19 + (i % 3) * .035, w: .42 + (i % 4) * .13, y: (i % 5 - 2) * .045, s: .24 + (i % 3) * .1 }));
+    this.pump = new Kick(); this.b = Array.from({ length: 9 }, (_, i) => ({ a: i * 2.4, r: .19 + (i % 3) * .035, w: .42 + (i % 4) * .13, y: (i % 5 - 2) * .045, s: .24 + (i % 3) * .1 }));
   }
   step(l, dt, t, c) {
-    this.T.value = t; const p = c.group.position; this.P.value.copy(p); this.dr.update(l, t); this.fr.update(l, t); this.H.value = sseg(l, .02, .3) * (1 - sseg(l, .5, .8) * .75); this.crown.visible = this.H.value > .01; this.crown.position.set(p.x, -1.9, p.z - 1.15); this.mc.position.set(p.x, p.y, p.z - .55); this.mc.reset(); const sp = sseg(l, -.2, .25), out = 1 + sseg(l, .55, .95) * .5;
+    this.T.value = t; const p = c.group.position; this.P.value.copy(p); this.dr.update(l, t, this.app.hot); this.fr.update(l, t, this.app.hot); this.H.value = sseg(l, .02, .3) * (1 - sseg(l, .5, .8) * .75) + this.pump.at(t).y; this.crown.visible = this.H.value > .01; this.crown.position.set(p.x, -1.9, p.z - 1.15); this.mc.position.set(p.x, p.y, p.z - .55); this.mc.reset(); const sp = sseg(l, -.2, .25), out = 1 + sseg(l, .55, .95) * .5;
     for (const b of this.b) { const a = b.a + t * b.w + l * 3, R = lerp(.02, b.r, sp) * out; this.mc.addBall(.5 + Math.cos(a) * R * 1.25, .5 + Math.sin(a * 1.0) * R + b.y + Math.sin(t * 1.3 + b.a) * .03, .5 + Math.sin(a * .7 + b.a) * .1, b.s * lerp(.5, 1, sp), 12); }
     this.mc.addBall(.5, .5 + Math.sin(t) * .02, .42, .42 * sp, 12); this.mc.update();
+  }
+  poke(P) {
+    const R = ['#e0120a', '#b00804', '#ff3a20']; this.fr.touch(P, this.app, (i, p, c, x) => (i === 4 ? this.bits(p, x, 'foil', ['crumb', ['#2f8a2c', '#58b53e'], 8, .03], { g: .6 }) : this.bits(p, x, ['smack', 'blub'], ['drop', R, 18, .05]))); this.dr.touch(P, this.app, (i, p, c, x) => this.bits(p, x, 'blub', ['drop', R, 6, .035]));
+    P.plane(-1.95, (p, x) => { this.pump.hit(this.app.T, V(0, 1, 0), { push: .42 }); this.bits(p, x, 'splash', ['drop', R, 22, .07], { g: .8 }); }, 'pool', (p) => p.z > -7 && p.z < 4);
   }
 }
 
@@ -108,10 +133,14 @@ class Comic extends World {
   build() {
     const g = this.group; g.add((this.bg = backdrop(colU({ a: '#17a3d6', b: '#0c6fa6', y: '#ffd21a', uC: new THREE.Vector2() }), `vec2 q=p-uC; float r=length(q); float ring=step(.5,fract(r*2.1-uT*.18)); c=mix(a,b,ring); float an=atan(q.y,q.x); float bl=step(r,.98+.13*(abs(fract(an*2.2282)-.5)*4.-1.)); float bk=step(r,1.03+.14*(abs(fract(an*2.2282)-.5)*4.-1.)); c=mix(c,vec3(.003,.006,.04),bk); c=mix(c,y,bl);
       vec2 d=mat2(.7071,-.7071,.7071,.7071)*p*24.; float dt=length(fract(d)-.5); float s=mix(.05,.46,clamp(.55-p.y*.55+(bl>.5?-.25+r*.5:0.),0.,1.)); vec3 dc=bl>.5?vec3(1.,.28,.01):vec3(.004,.05,.17); c=mix(c,dc,step(dt,s)*(bl>.5?.75:.5));`)));
-    const L = ['slice', 'tomato', 'mushroom', 'slice', 'olive', 'mushroom', 'basil', 'olive', 'slice', 'basil'];
-    this.dr = new Drift(g, (i) => { const o = toon(food(L[i]), L[i] === 'olive' || L[i] === 'basil' ? .02 : .027); return L[i] === 'slice' ? inked(o, [...PEP.map(([x, y]) => [x, y, .1, .164, .017]), ...OLI.map(([x, y]) => [x, y, .115, .092, .013])]) : o; }, [[-3.35, .9, -1.4, 1, 1.3, [.1, .3, .5]], [-3.25, -1.0, -.5, .8, 1.7, [.3, 0, .2]], [.72, 1.25, -1.2, .95, 1.5, [.1, .2, -.3]], [3.2, 1.15, -1.9, .9, 1.2, [.1, -.4, -.5]], [.62, -.55, .8, .95, 2.2, [.8, 0, .4]], [3.3, -1.25, -.9, 1, 1.7, [0, -.3, .3]], [1.45, -1.4, -.4, .8, 1.9, [.1, .2, -.9]], [-2.0, -1.55, .7, 1, 2.1, [.9, 0, -.3]], [-1.6, 1.75, -1.9, .72, 1.1, [.1, .1, 2.4]], [2.2, 1.7, -1.6, .8, 1.3, [.1, 0, .8]]], 12);
+    const L = this.L = ['slice', 'tomato', 'mushroom', 'slice', 'olive', 'mushroom', 'basil', 'oliveSprig', 'slice', 'basil', 'oliveRing', 'oliveRing'];
+    this.dr = new Drift(g, (i) => { const o = toon(food(L[i]), L[i].startsWith('olive') || L[i] === 'basil' ? .02 : .027); return L[i] === 'slice' ? inked(o, [...PEP.map(([x, y]) => [x, y, .1, .164, .017]), ...OLI.map(([x, y]) => [x, y, .115, .092, .013])]) : o; }, [[-3.35, .9, -1.4, 1, 1.3, [.1, .3, .5]], [-3.25, -1.0, -.5, .8, 1.7, [.3, 0, .2]], [.72, 1.25, -1.2, .95, 1.5, [.1, .2, -.3]], [3.2, 1.15, -1.9, .9, 1.2, [.1, -.4, -.5]], [1.12, -.3, .7, .82, 2, [.62, 0, -.42]], [-2.12, -1.5, .3, .8, 1.8, [.1, .35, -.35]], [1.45, -1.4, -.4, .8, 1.9, [.1, .2, -.9]], [2.7, -1.45, -.1, .9, 1.6, [.1, -.15, -.1]], [-1.6, 1.75, -1.9, .72, 1.1, [.1, .1, 2.4]], [2.2, 1.7, -1.6, .8, 1.3, [.1, 0, .8]], [-.95, -1.5, 1, .5, 2.4, [1.15, 0, .35]], [1.5, .62, .2, .5, 1.6, [1.1, 0, -.5]]], 12);
   }
-  step(l, dt, t, c) { const { eng } = this.app; const q = this.app.flavors.rest(3); this.bg.material.uniforms.uC.value.set(lerp(q.x, c.s.x, .2) * eng.aspect, lerp(q.y, c.s.y, .2) + this.off); this.dr.update(l, Math.floor(t * 14) / 14); }
+  step(l, dt, t, c) { const { eng } = this.app; const q = this.app.flavors.rest(3); this.bg.material.uniforms.uC.value.set(lerp(q.x, c.s.x, .2) * eng.aspect, lerp(q.y, c.s.y, .2) + this.off); this.dr.update(l, Math.floor(t * 14) / 14, this.app.hot); if (this.app.eng.portrait !== this.pt) { this.pt = this.app.eng.portrait; const o = this.dr.a[4]; [o.x, o.y] = this.pt ? [-.45, -1.0] : [1.12, -.3]; /* a phone has no room beside the chip, so the olive goes under it */ } }
+  poke(P) {
+    const X = { slice: [['smack', 'squish'], ['drop', ['#ffc21a', '#e0301a'], 14, .045]], tomato: [['smack', 'blub'], ['drop', ['#ff2a12', '#c40d06'], 16, .045]], mushroom: [['boing'], ['crumb', ['#fff3df', '#c98a52'], 10, .04]], basil: [['foil'], ['crumb', ['#1f9a2e', '#0e5c1c'], 10, .03]], olive: [['pop', 'smack'], ['drop', ['#a6cf1e', '#ff3a22'], 14, .04]], oliveSprig: [['foil', 'pop'], ['crumb', ['#1f8a2a', '#3a1a55', '#a6cf1e'], 14, .03]], oliveRing: [['pop', 'blub'], ['drop', ['#5a3a86', '#2b1246'], 10, .035]] };
+    this.dr.touch(P, this.app, (i, p, c, x) => this.bits(p, x, ...X[this.L[i]]));
+  }
 }
 
 /* 5. Rotisserie: chrome, coals and slow motion */
@@ -135,15 +164,20 @@ class Rotisserie extends World {
     const { flavors, eng, sfx } = this.app, R = flavors.spit(), q = R.tilt(clamp(l, 0, .9)), mx = (this.mx ||= new THREE.Matrix4()), X = (this.X ||= V()).set(...R.dir(q)), Y = (this.Y ||= V()).set(...R.nor(q)), Z = (this.Z ||= V()).crossVectors(X, Y), Q = (this.Q ||= new THREE.Quaternion()), v = (this.v ||= V()), one = (this.one ||= V()); if (R !== this.R) { this.R = R; this.forge(R); }
     this.front = eng.portrait ? -.45 : 1.5; // the pack stands in front of the spit when there is room beside it
     if (eng.portrait) { this.roast.position.set(-.42, -1.42, -.75); this.roast.children[0].scale.setScalar(.72); this.forks.forEach((f) => { f.position.x = f.userData.s * .66; f.scale.set(-f.userData.s * .72, .72, .72); }); } else { this.roast.position.set(2.05, -1.28, -.75); this.roast.children[0].scale.setScalar(1); this.forks.forEach((f) => { f.position.x = f.userData.s * .92; f.scale.set(-f.userData.s, 1, 1); }); }
-    this.roast.rotation.set(t * .55 + l * 3, 0, .04); this.dr.update(l, t); this.cb.forEach((m, i) => m.material.color.set('#ff6a16').multiplyScalar(.72 + .22 * Math.sin(t * 1.6 + i * 1.1))); this.coals.material.emissiveIntensity = .16 + .07 * Math.sin(t * 2.3); this.sparks.set(t, .75, eng.dpr);
+    { const k = (this.roll ||= new Kick()).at(t); this.roast.rotation.set(t * .55 + l * 3 + k.turn, 0, .04 + k.y); this.roast.position.y += k.y; } this.dr.update(l, t, this.app.hot); this.cb.forEach((m, i) => m.material.color.set('#ff6a16').multiplyScalar(.72 + .22 * Math.sin(t * 1.6 + i * 1.1))); this.coals.material.emissiveIntensity = .16 + .07 * Math.sin(t * 2.3); this.sparks.set(t, .75, eng.dpr);
     this.spit.position.set(...R.pivot); this.spit.quaternion.setFromRotationMatrix(mx.makeBasis(X, Y, Z)); this.turn = (this.turn || 0) + dt * .8 + (l - (this.pl ?? l)) * 5; this.bar.rotation.x = this.turn; this.stand.position.set(...R.pivot); this.stand.rotation.y = Math.PI / 2 - Math.atan2(R.sy, R.cy);
     // Every other ring hangs by its inner edge and swings when the bar moves under it
     const acc = clamp((q - (this.pq ?? q)) / Math.max(dt, .001), -6, 6); this.pq = q; this.rings.forEach((m, i) => { const u = m.userData; for (let n = 0; n < 4; n++) { u.v += (-70 * (u.a - (R.LEAN * q)) - 2.4 * u.v + acc * 5) * dt / 4; u.a += u.v * dt / 4; } const b = u.a + .03 * Math.sin(t * 1.7 + u.o), c = R.hang(R.slots[i], q, b, RING.R * R.S, RING.t * R.S); m.position.set(...c); m.scale.setScalar(R.S); m.quaternion.copy(R.attitude(b, t * .35 + u.o + l * 2, Q)); });
     for (const d of this.drops) { const at = d.src < 2 ? v.copy(this.rings[d.src].position).setY(this.rings[d.src].position.y - (RING.R + RING.t) * R.S) : v.copy(this.roast.position).add(one.set((d.src - 3) * .42 + (d.i % 2) * .16, -.44, .04)); d.on += dt; const grow = clamp(d.on / 1.3); if (d.on < 1.3) { d.p.copy(at); d.p.y -= d.s * grow * .7; d.v = 0; } else { d.v += 9 * dt; d.p.y -= d.v * dt; if (d.p.y < -1.86) { this.flare(d.p); d.on = -.3 - Math.random() * 1.6; } } const k = d.on < 0 ? 0 : d.s * grow; this.fat.setMatrixAt(d.i, mx.compose(d.p, Q.identity(), one.set(k, k * (1 + Math.min(.7, d.v * .16)), k))); } this.fat.instanceMatrix.needsUpdate = true;
     for (const f of this.flares) if (f.m.visible) { f.a += dt; const k = Math.min(1, f.a * 9) * Math.exp(-f.a * 3.4); f.u.uT.value = t + f.o; f.u.uK.value = clamp(k * 1.6); f.m.scale.set(.5 + k * .7, .3 + k * 1.1, 1); if (f.a > 1.1) f.m.visible = false; }
-    if (this.pl != null) { const past = (f0) => this.pl < f0 && l >= f0; if (past(R.land)) sfx.clink(); if (past(R.off - .06)) sfx.scrape(); } this.pl = l;
+    if (this.pl != null) { const past = (f0) => this.pl < f0 && l >= f0; if (past(R.land)) sfx.play('clink'); if (past(R.off - .06)) sfx.play('scrape', { pan: .3 }); if (past(R.off + .03)) sfx.play('swish', { g: .7 }); } this.pl = l;
   }
-  flare(p) { const f = this.flares[this.nf = (this.nf + 1) % this.flares.length]; f.a = 0; f.o = p.x * 7; f.m.position.set(p.x, -1.98, p.z); f.m.visible = true; if (this.pl > -.2 && this.pl < .8) this.app.sfx.sizzle(); }
+  poke(P) {
+    const { app } = this, { sfx, fx } = app, w = (this.w ||= V()); this.dr.touch(P, app, (i, p, c, x) => this.bits(p, x, i === 1 ? ['pop', 'tick'] : 'foil', ['crumb', i === 1 ? ['#fff6e2', '#e0c9a0'] : ['#3a7a34', '#5a9a44'], 10, .03]));
+    this.rings.forEach((m, i) => P.ball(m.position, .56 * m.scale.x, (p, x) => { m.userData.v += (x < 0 ? -1 : 1) * 9; this.bits(p, x, ['crunch', 'clink'], ['crumb', ['#e6ad72', '#b56a26'], 14, .03]); }, m)); P.ball(this.roast.position, this.app.eng.portrait ? .5 : .72, (p, x) => { this.roll.hit(app.T, V(0, 1, 0), { push: .12, turn: 1 }); this.bits(p, x, ['smack', 'sizzle'], ['drop', ['#ffb84a', '#e8871c'], 16, .035]); }, this.roast);
+    P.plane(-1.86, (p, x) => { this.flare(p); this.flare(p.clone().add(V(.24, 0, .1))); sfx.play('whoomp', { pan: x, g: .5, rate: 1.3 }); fx.burst('crumb', p, 14, { col: ['#ffb14a', '#ff6a1a'], size: .016, speed: .9, up: 3, g: 1.5, life: 1.1 }); }, 'coals', (p) => p.z > -3.2 && p.z < 2.2);
+  }
+  flare(p) { const f = this.flares[this.nf = (this.nf + 1) % this.flares.length]; f.a = 0; f.o = p.x * 7; f.m.position.set(p.x, -1.98, p.z); f.m.visible = true; if (this.pl > -.2 && this.pl < .8) this.app.sfx.play('sizzle', { g: .7, pan: p.x / 3.6 }); }
   // The bar is cut to the length the ride was worked out for
   forge(R) {
     const k = R.S / 1.19, a = -5.6 * k, b = R.tip + R.piv, n = 220, geo = new THREE.BoxGeometry(b - a, 1, 1, n, 4, 4), P = geo.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) + (a + b) / 2, w = x * 7.5 / k, e = clamp((b - x) / (.34 * k)), r = ROD * 1.5 * Math.pow(e, .6), y = P.getY(i), z = P.getZ(i), m = Math.max(Math.abs(y), Math.abs(z)), h = Math.hypot(y, z) || 1, q = lerp(m / h, 1, .16) * r; P.setXYZ(i, x, (y * Math.cos(w) - z * Math.sin(w)) * q, (y * Math.sin(w) + z * Math.cos(w)) * q); } geo.computeVertexNormals(); this.steel.geometry.dispose(); this.steel.geometry = geo;
@@ -162,7 +196,12 @@ class Voxels extends World {
     this.dr = new Drift(g, (i) => { const a = spill(L[i], h), m = new THREE.InstancedMesh(bx, vm, a.length), M = new THREE.Matrix4(), c = new THREE.Color(); a.forEach((q, j) => { m.setMatrixAt(j, M.makeTranslation(q.x, q.y, q.z)); m.setColorAt(j, c.setRGB(...q.c).multiplyScalar(.88 + r() * .24)); }); m.frustumCulled = false; const o = new THREE.Group(); o.add(m); return o; }, [[-3.2, .85, -.5, 1, 1.5, [.2, .3, .4]], [.75, 1.35, -1, .8, 1.5, [.45, 0, -.2]], [.62, -.75, .7, .62, 2, [.2, 0, .6]], [3.3, -.95, -.6, .9, 1.4, [.15, 0, -.22]], [-3.2, -.95, .1, .8, 1.8, [.4, 0, .1]], [3.3, 1.35, -1.6, .85, 1.2, [.1, .5, -.6]]], 7);
     this.C = C; this.S = S; this.m = new THREE.InstancedMesh(new RoundedBoxGeometry(S, S, S, 1, .025), std({ roughness: .75, envMapIntensity: .4 }), C.length); C.forEach((c, i) => this.m.setColorAt(i, c.col.multiplyScalar(.9 + r() * .2))); this.m.castShadow = this.m.receiveShadow = true; this.m.frustumCulled = false; g.add(this.m); this.mx = new THREE.Matrix4(); this.last = -9;
   }
-  step(l, dt, t, c) { const S = this.S, a = clamp((l + .3) / .5) * 1.6, P = c.group.position, A = this.m.instanceMatrix.array; this.C.forEach((q, i) => { const k = easeOutBack(clamp((a - q.d) * 1.6), 2), x = q.x * S, z = q.z * S, w = q.y < -2 ? Math.sin(Math.hypot(x - P.x, z - P.z) * 2.2 - t * 3) * .07 : q.y > 3 ? Math.sin(t * .9 + q.x * .2) * .04 : 0, o = i * 16; A[o] = A[o + 5] = A[o + 10] = Math.max(.001, k); A[o + 1] = A[o + 2] = A[o + 4] = A[o + 6] = A[o + 8] = A[o + 9] = 0; A[o + 12] = x; A[o + 13] = q.y * S + w - (1 - k) * 3; A[o + 14] = z; A[o + 15] = 1; }); this.m.instanceMatrix.needsUpdate = true; this.dr.update(l, t); }
+  // A touch on the ground sends a ring of cubes jumping outwards
+  poke(P) {
+    const { app } = this, C = [['#ff3a1e', '#2faa4a'], ['#ffd23a', '#e2571f'], ['#ffd23a', '#3aa24a'], ['#ff3a1e', '#fff2d8'], ['#ff3a1e', '#2faa4a'], ['#ff3a1e', '#2faa4a']]; this.dr.touch(P, app, (i, p, c, x) => this.bits(p, x, 'blip', ['cube', C[i], 14, .05]));
+    P.plane(-1.95, (p, x) => { this.ring = { x: p.x, z: p.z, t: app.T }; this.bits(p, x, 'jump', ['cube', ['#ef7a2a', '#f59a3a', '#d2431a'], 12, .055]); }, 'ground', (p) => p.z > -3.4 && p.z < 3.4);
+  }
+  step(l, dt, t, c) { const o = this.ring, ra = o ? t - o.t : 9, jump = ra < 1.8 ? (x, z) => { const d = Math.hypot(x - o.x, z - o.z), k = ra * 4.6 - d; return k > 0 && k < 1.5 ? Math.sin(k / 1.5 * Math.PI) * .62 * Math.exp(-d * .34) : 0; } : null; const S = this.S, a = clamp((l + .3) / .5) * 1.6, P = c.group.position, A = this.m.instanceMatrix.array; this.C.forEach((q, i) => { const k = easeOutBack(clamp((a - q.d) * 1.6), 2), x = q.x * S, z = q.z * S, w = q.y < -2 ? Math.sin(Math.hypot(x - P.x, z - P.z) * 2.2 - t * 3) * .07 + (jump ? jump(x, z) : 0) : q.y > 3 ? Math.sin(t * .9 + q.x * .2) * .04 : 0, o = i * 16; A[o] = A[o + 5] = A[o + 10] = Math.max(.001, k); A[o + 1] = A[o + 2] = A[o + 4] = A[o + 6] = A[o + 8] = A[o + 9] = 0; A[o + 12] = x; A[o + 13] = q.y * S + w - (1 - k) * 3; A[o + 14] = z; A[o + 15] = 1; }); this.m.instanceMatrix.needsUpdate = true; this.dr.update(l, t, this.app.hot); }
 }
 
 /* 7. Mhajeb: a zellige wall that breathes */
@@ -170,12 +209,17 @@ class Tiles extends World {
   build() {
     const g = this.group, S = .46, NX = 30, NY = 15; g.add((this.bg = backdrop(colU({ a: '#3a0a10' }), 'c=a;')));
     const star = (c, x, y, r, n, k, col) => { c.fillStyle = col; c.beginPath(); for (let i = 0; i < n * 2; i++) { const a = i * Math.PI / n, q = i % 2 ? r * k : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.fill(); }, tex = canvasTex(1024, 512, (c) => { [['#b3200e', '#ffc63a', '#5e0a08'], ['#f2a01c', '#a31408', '#fff0c8'], ['#0f7f7a', '#ffe7b0', '#083a44'], ['#f6e6c4', '#c22a12', '#0f6f8a']].forEach(([a, b, d], i) => { const x = i % 4 * 256; c.fillStyle = a; c.fillRect(x, 0, 256, 256); star(c, x + 128, 128, 122, 8, .72, d); star(c, x + 128, 128, 98, 8, .7, b); star(c, x + 128, 128, 58, 8, .6, a); c.fillStyle = d; c.beginPath(); c.arc(x + 128, 128, 15, 0, 7); c.fill(); [[0, 0], [256, 0], [0, 256], [256, 256]].forEach(([p, q]) => { c.save(); c.beginPath(); c.rect(x, 0, 256, 256); c.clip(); star(c, x + p, q, 52, 4, .5, b); c.restore(); }); c.fillStyle = ['#8f170b', '#c97a10', '#0a5f5c', '#e2cc9f'][i]; c.fillRect(x, 256, 256, 256); star(c, x + 128, 384, 60, 4, .45, a); }); });
-    const n = NX * NY, geo = new RoundedBoxGeometry(S * .965, S * .965, .16, 2, .03), aC = new Float32Array(n * 4), r = rng(5); this.u = { uP: { value: V() }, uTime: { value: 0 }, uF: { value: 0 } }; const m = std({ map: tex, roughness: .32, envMapIntensity: .8 }), P = geo.attributes.position, U = geo.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, P.getX(i) / S + .5, P.getY(i) / S + .5);
-    m.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.u); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aC; uniform vec3 uP; uniform float uTime,uF; float tA(){ float d=distance(aC.xy,uP.xy); return 3.14159*smoothstep(0.,1.,clamp((uF-d)*.9+aC.w*.35,0.,1.)); }`).replace('#include <uv_vertex>', `#include <uv_vertex>\n vMapUv=vec2((uv.x+aC.z)*.25, uv.y*.5+(normal.z>-.5?0.:.5)); if(normal.z<=-.5) vMapUv.x=((1.-uv.x)+aC.z)*.25;`).replace('#include <beginnormal_vertex>', `float ta=tA(); mat2 tr=mat2(cos(ta),-sin(ta),sin(ta),cos(ta)); vec3 objectNormal=normal; objectNormal.xz=tr*objectNormal.xz;`).replace('#include <begin_vertex>', `vec3 transformed=position; transformed.xz=tr*transformed.xz; { float d=distance(aC.xy,uP.xy); float w=sin(d*2.9-uTime*2.6); transformed.z+=w*.17*exp(-d*.16)+sin(ta)*.5; }`); };
+    const n = NX * NY, geo = new RoundedBoxGeometry(S * .965, S * .965, .16, 2, .03), aC = new Float32Array(n * 4), r = rng(5); this.u = { uP: { value: V() }, uTime: { value: 0 }, uF: { value: 0 }, uQ: { value: V(0, 0, 99) }, uQ2: { value: V(0, 0, 99) } }; const m = std({ map: tex, roughness: .32, envMapIntensity: .8 }), P = geo.attributes.position, U = geo.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, P.getX(i) / S + .5, P.getY(i) / S + .5);
+    m.onBeforeCompile = (s) => { Object.assign(s.uniforms, this.u); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aC; uniform vec3 uP,uQ,uQ2; uniform float uTime,uF; float turn(vec3 q){ return 6.28318*smoothstep(0.,1.,clamp((q.z*4.2-distance(aC.xy,q.xy))*.75,0.,1.)); } float tA(){ float d=distance(aC.xy,uP.xy); return 3.14159*smoothstep(0.,1.,clamp((uF-d)*.9+aC.w*.35,0.,1.))+turn(uQ)+turn(uQ2); }`).replace('#include <uv_vertex>', `#include <uv_vertex>\n vMapUv=vec2((uv.x+aC.z)*.25, uv.y*.5+(normal.z>-.5?0.:.5)); if(normal.z<=-.5) vMapUv.x=((1.-uv.x)+aC.z)*.25;`).replace('#include <beginnormal_vertex>', `float ta=tA(); mat2 tr=mat2(cos(ta),-sin(ta),sin(ta),cos(ta)); vec3 objectNormal=normal; objectNormal.xz=tr*objectNormal.xz;`).replace('#include <begin_vertex>', `vec3 transformed=position; transformed.xz=tr*transformed.xz; { float d=distance(aC.xy,uP.xy); float w=sin(d*2.9-uTime*2.6); transformed.z+=w*.17*exp(-d*.16)+sin(ta)*.5; }`); };
     m.customProgramCacheKey = () => 'tiles'; this.m = new THREE.InstancedMesh(geo, m, n); const mx = new THREE.Matrix4(); for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const k = j * NX + i, x = (i - (NX - 1) / 2) * S, y = (j - (NY - 1) / 2) * S; this.m.setMatrixAt(k, mx.makeTranslation(x, y, -1.7)); aC.set([x, y, Math.abs(i - 14) % 4 === 0 && j % 4 === 3 ? 2 : (i + j) % 2 ? 0 : ((i + j) % 4 ? 1 : 3), r()], k * 4); } geo.setAttribute('aC', new THREE.InstancedBufferAttribute(aC, 4)); this.m.receiveShadow = true; this.m.frustumCulled = false; g.add(this.m);
     this.dr = new Drift(g, serve(['mhajeb', 'chili', 'mhajeb', 'tomato', 'chili', 'coriander', 'coriander'], edible(.42, .45)), [[-3.2, -.85, .3, .95, 1.6, [-.35, .4, .2]], [-3.25, 1.05, .1, .95, 1.5, [.1, 0, .5]], [2.3, -1.35, .3, .95, 1.7, [-.55, -.35, -.12]], [.72, 1.3, -.2, .62, 1.7, [.4, 0, .3]], [.6, -1.05, .9, .7, 2.2, [.1, 0, -.9]], [3.45, 1.35, .1, .8, 1.3, [.1, 0, -.3]], [-1.9, -1.6, .8, .7, 2, [.1, 0, .6]]], 9);
   }
-  step(l, dt, t, c) { this.u.uP.value.copy(c.group.position); this.u.uTime.value = t; this.u.uF.value = lerp(-.6, 8.5, seg(l, -.12, .42)); this.dr.update(l, t); }
+  step(l, dt, t, c) { this.u.uP.value.copy(c.group.position); this.u.uTime.value = t; this.u.uF.value = lerp(-.6, 8.5, seg(l, -.12, .42)); this.u.uQ.value.z += dt; this.u.uQ2.value.z += dt; this.dr.update(l, t, this.app.hot); }
+  // The wall turns over once, outwards from the finger
+  poke(P) {
+    const { app } = this, { ray } = P, G = ['#3f9a35', '#7cc24a'], X = [[['squish', 'sizzle'], ['crumb', ['#e8b25a', '#c4401a', '#f3d28a'], 14, .035]], ['crunch', ['crumb', ['#ff2a10', '#ffd23a'], 14, .03]], 0, [['smack', 'blub'], ['drop', ['#e8200c', '#ff5a3a'], 14, .04]], 0, ['foil', ['crumb', G, 9, .025]], ['foil', ['crumb', G, 9, .025]]]; X[2] = X[0]; X[4] = X[1]; this.dr.touch(P, app, (i, p, c, x) => this.bits(p, x, ...X[i]));
+    const t = (-1.62 - ray.origin.z) / ray.direction.z, p = (this.w ||= V()).copy(ray.origin).addScaledVector(ray.direction, t); P.at(p, (q, x) => { const a = this.u.uQ.value, b = this.u.uQ2.value, o = a.z > b.z ? a : b; if (o.z < 1.1) return app.sfx.play('tile', { pan: x }); o.set(q.x, q.y, 0); app.sfx.play('ripple', { pan: x, g: .9 }); }, 'wall');
+  }
 }
 
 /* 8. Harissa: fire */
@@ -185,7 +229,11 @@ class Fire extends World {
     this.fl = []; for (let i = 0; i < 17; i++) { const row = i % 2, u = { uT: { value: 0 }, uK: { value: .9 } }, m = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 2.7), flameMat(u, row ? {} : { a: '#ff9a2a', b: '#e8380a', c: '#8f0d03' })); m.position.set(lerp(-5, 5, i / 16), 0, row ? 1.7 : -1.6); m.renderOrder = row ? 5 : 1; g.add(m); this.fl.push({ m, u, row, o: r() * 20, k: .75 + r() * .5, edge: Math.abs(i / 16 - .5) * 2 }); }
     this.sparks = embers(300); g.add(this.sparks.m); this.dr = new Drift(g, serve(['chili', 'chili', 'garlic', 'chili', 'tomatoHalf', 'chili'], edible(.24, .9)), [[-3.3, .75, -.5, 1.05, 1.6, [.1, 0, .4]], [.78, 1.25, -.8, .9, 1.6, [.1, .4, -.7]], [3.3, 1.4, -1.4, .85, 1.2, [.4, 0, -.3]], [.7, -.8, .8, .8, 2.2, [.1, 0, -.4]], [-3.0, -.65, .2, .75, 1.7, [1, 0, .3]], [2.5, 1.65, -1.6, .85, 1.3, [.2, 1, 1.9]]], 4);
   }
-  step(l, dt, t, c) { const h = (this.h = sseg(l, -.1, .6)), { eng } = this.app, y0 = eng.portrait ? -1.95 : -2.1; const q = this.app.flavors.rest(7); this.bg.material.uniforms.uC.value.set(lerp(q.x, c.s.x, .25) * eng.aspect, lerp(q.y, c.s.y, .25) + this.off); this.bg.material.uniforms.uH.value = h; this.fl.forEach((f) => { f.u.uT.value = t * (.85 + h * .3) + f.o; const s = f.k * (.36 + h * .22 + f.edge * f.edge * (.42 + h * .5)); f.m.scale.set(1 + h * .2, s, 1); f.m.position.y = y0 - (f.row ? .06 : .52) + s * 1.1; }); this.sparks.set(t, .4 + h, eng.dpr); this.dr.update(l, t); this.look.hot = .04 + h * .26; }
+  step(l, dt, t, c) { const h = (this.h = sseg(l, -.1, .6)), { eng } = this.app, y0 = eng.portrait ? -1.95 : -2.1; const q = this.app.flavors.rest(7); this.bg.material.uniforms.uC.value.set(lerp(q.x, c.s.x, .25) * eng.aspect, lerp(q.y, c.s.y, .25) + this.off); this.bg.material.uniforms.uH.value = h; this.fl.forEach((f) => { f.u.uT.value = t * (.85 + h * .3) + f.o; const s = f.k * (.36 + h * .22 + f.edge * f.edge * (.42 + h * .5)) + (f.up ||= new Kick()).at(t).y; f.m.scale.set(1 + h * .2, s, 1); f.m.position.y = y0 - (f.row ? .06 : .52) + s * 1.1; }); this.sparks.set(t, .4 + h, eng.dpr); this.dr.update(l, t, this.app.hot); this.look.hot = .04 + h * .26; }
+  poke(P) {
+    const { app } = this, S = ['#ffb14a', '#ff5a1a', '#ffe08a']; this.dr.touch(P, app, (i, p, c, x) => { this.bits(p, x, i === 2 ? ['pop', 'tick'] : i === 4 ? ['smack', 'sizzle'] : ['crunch', 'sizzle'], ['crumb', i === 2 ? ['#fff3dc', '#e0b890'] : ['#ff2a10', '#ffb03a'], 14, .03]); app.fx.burst('crumb', p, 12, { col: S, size: .014, speed: 1, up: 2.6, g: 1, life: 1.2 }); });
+    P.plane(-1.75, (p, x) => { this.fl.forEach((f) => { const d = Math.abs(f.m.position.x - p.x); if (d < 1.9) f.up.hit(app.T, V(0, 1, 0), { push: .85 * (1 - d / 2.2) }); }); this.bits(p, x, 'whoomp', null, { g: .8, rate: 1.15 }); app.fx.burst('crumb', p, 26, { col: S, size: .016, speed: 1.2, up: 3.6, g: 1, life: 1.3 }); }, 'fire', (p) => p.z > -5 && p.z < 3.5);
+  }
 }
 
 function embers(n) {
@@ -215,12 +263,14 @@ export class Flavors {
     this.n = FLAVORS.length; this.ratio = 2.5; this.r = this.i = this.f = this.k = 0; this.worlds = FLAVORS.map((f) => { const [C, look] = LOOK[f.id], w = new C(app, f, look); g.add(w.group); return w; }); this.eye = V();
   }
   rig(w) {
-    const L = w.look, sc = this.app.eng.scene, { chip } = this.app; this.worlds.forEach((o) => (o.group.visible = o === w)); this.hemi.color.copy(L.hemiA); this.hemi.groundColor.copy(L.hemiB); this.hemi.intensity = L.hemi; this.key.color.copy(L.key); this.key.intensity = L.keyI; this.key.position.set(...L.keyP); [['p1', this.p1], ['p2', this.p2]].forEach(([k, p]) => { p.color.copy(L[k][0]); p.intensity = L[k][1]; p.position.set(...L[k].slice(2)); }); sc.environment = this.app.envs[L.env]; sc.environmentIntensity = L.envI; sc.environmentRotation.set(0, 0, 0); sc.fog.color.copy(L.fog[0]); sc.fog.near = L.fog[1]; sc.fog.far = L.fog[2];
+    const L = w.look, sc = this.app.eng.scene, { chip } = this.app; this.worlds.forEach((o) => (o.group.visible = o === w)); this.app.fx.on(w); this.hemi.color.copy(L.hemiA); this.hemi.groundColor.copy(L.hemiB); this.hemi.intensity = L.hemi; this.key.color.copy(L.key); this.key.intensity = L.keyI; this.key.position.set(...L.keyP); [['p1', this.p1], ['p2', this.p2]].forEach(([k, p]) => { p.color.copy(L[k][0]); p.intensity = L[k][1]; p.position.set(...L[k].slice(2)); }); sc.environment = this.app.envs[L.env]; sc.environmentIntensity = L.envI; sc.environmentRotation.set(0, 0, 0); sc.fog.color.copy(L.fog[0]); sc.fog.near = L.fog[1]; sc.fog.far = L.fog[2];
     chip.setVox(w.f.id === 'kornix' ? (w === this.worlds[this.i] ? 1 - sseg(this.f, .3, .5) : 1) : 0); chip.style(L.toon, L.hot);
   }
   show() { this.rig(this.worlds[this.i]); }
   // Every world takes its first steps while the page loads, so none of them does it in the middle of the ride
   prime() { for (const w of this.worlds) for (let i = 0; i < 3; i++) { w.off = 0; w.step(-.9, 1 / 60, i / 60, this.app.chip); } this.worlds[4].pl = null; }
+  own() { return this.worlds[this.i]; }
+  touch(P) { if (this.k < .03) this.own().touch(P); }
   // Where the chip settles in world i, on screen or (with out) in space
   rest(i, out) { const { eng } = this.app, pt = eng.portrait, x = pt ? .26 : -.045 + (i % 2 ? .02 : 0), y = pt ? .02 : [-.16, -.12, -.02, -.12, -.08, -.1, -.14, -.12][i]; if (!out) return { x, y }; const T = Math.tan(eng.camera.fov * Math.PI / 360) * 5.7; return out.set(x * T * eng.aspect, y * T, 1.3); }
   size(i) { return this.app.eng.portrait ? .27 : [.42, .43, .4, .43, .42, .47, .47, .45][i]; }
@@ -271,7 +321,5 @@ export class Flavors {
     const down = -SINK * k, up = LIFT * (1 - k); if (k > 0 && b) run(b, f - 1, up); run(a, early ? this.lead : f, down); this.rig(a);
     const A = a.look, B = b?.look, hot = (w, m) => (w?.f.id === 'harissa' ? (w.h || 0) * m : w?.f.id === 'poulet' ? .22 * m : 0), set = (n) => (B ? lerp(A[n], B[n], k) : A[n]); eng.bloom.strength = set('bloom'); eng.fx.uVig.value = set('vig'); eng.fx.uCon.value = set('con'); eng.fx.uSat.value = set('sat'); eng.fx.uHeat.value = app.calm ? 0 : (hot(a, 1 - k) + hot(b, k)) * .5;
     if (k > 0 && b) eng.dual = { ...this.link(), flat: A.toon, x: chip.s.x, soft: b.f.id === 'kornix' ? .07 : .16, show: (n) => { at(n ? up : down); this.rig(n ? b : a); chip.out(1, 0); } };
-    if (k > .02 !== this.torn) { this.torn = k > .02; if (this.torn) app.sfx.whoosh(); } const fire = i === 7 && !early; if (fire !== this.wasFire) { this.wasFire = fire; app.sfx.fire(fire); }
   }
-  leave() { this.app.sfx.fire(false); this.wasFire = false; }
 }
