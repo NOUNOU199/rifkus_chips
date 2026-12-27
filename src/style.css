@@ -64,6 +64,10 @@ header > * { pointer-events: auto; }
 .end { inset: 7vh 0 auto; text-align: center; display: grid; justify-items: center; }
 .end h2 { font-size: clamp(2.7rem, 6vw, 6.2rem); max-width: 16ch; }
 .end .row { position: fixed; bottom: 9vh; display: flex; flex-wrap: wrap; gap: 1rem 1.6rem; justify-content: center; }
+.btn.me { display: inline-flex; align-items: center; gap: .4em; color: var(--white); background: var(--blue); box-shadow: 0 0 0 .16em var(--yellow), 0 .3em 0 .16em var(--deep); }
+.btn.me:hover { background: #1560b8; }
+.beat.on .btn.me:active { box-shadow: 0 0 0 .16em var(--yellow), 0 .08em 0 .16em var(--deep); }
+.btn.me svg { width: 1em; height: 1em; flex: none; margin-top: -.12em; }
 .end small { position: fixed; bottom: 2vh; font-size: .9rem; font-weight: 600; line-height: 1.5; padding: .25em 1em; border-radius: .5em; color: #fff; background: rgba(28, 8, 40, .72); }
 
 .fl[data-i="6"]::before { content: ''; position: absolute; z-index: -1; inset: -22% -24% -26% -4%; background: radial-gradient(closest-side, rgba(52, 6, 4, .9), rgba(52, 6, 4, .7) 55%, transparent); }
