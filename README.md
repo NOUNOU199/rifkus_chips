@@ -25,8 +25,8 @@ It plays as one continuous shot. Each scene hands the chip to the next one, with
 
 1. Night over the casbah, the bag on its rope
 2. The bag tears open, the chip comes out, then drops back in through the opening
-3. The flight through the inside of the bag
-4. The eight flavours. In each one the chip comes in from the top, leaves by the bottom, and changes shape on the way
+3. The flight through the inside of the bag. The chip turns from a cone into a ring, then into a potato chip, and the way out is a hole in the melted cheese of the first flavour
+4. The eight flavours. The chip comes in from the top (in the first one, straight out of the bag), leaves by the bottom, and changes shape on the way
 
    | Flavour | Chip shape | 3D style |
    | --- | --- | --- |

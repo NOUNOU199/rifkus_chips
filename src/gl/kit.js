@@ -32,3 +32,5 @@ export function toon(geo, w = .03) {
   const ink = (inks[w] ||= Object.assign(new THREE.MeshBasicMaterial({ color: '#0a1036', side: THREE.BackSide, fog: false }), { onBeforeCompile: (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed=position+normal*${w.toFixed(3)};`); }, customProgramCacheKey: () => `ink${w}` }));
   g.add(new THREE.Mesh(geo, new THREE.MeshToonMaterial({ gradientMap: ramp, vertexColors: true })), new THREE.Mesh(geo, ink)); return g;
 }
+// Ink rings drawn around things that lie on a comic object: [x, y, z, radius, line width]
+export function inked(g, rings) { const m = new THREE.MeshBasicMaterial({ color: '#0a1036', fog: false }); for (const [x, y, z, r, w] of rings) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, w, 8, 44), m); t.position.set(x, y, z); g.add(t); } return g; }

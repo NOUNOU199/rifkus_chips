@@ -105,7 +105,7 @@ export class Street {
 
     // Act 2: spin, peel, erupt, dive in
     const p = pt, u = this.bag.u; u.uTime.value = t; const fl = 1 - sseg(p, 0, .1), spin = sseg(p, .02, .34) * Math.PI * 2;
-    const peel = seg(p, .4, .6), tilt = sseg(p, .36, .5) * (1 - sseg(p, .66, .8)) * .16; u.uPeel.value = peel; u.uOpen.value = sseg(p, .46, .68); u.uTear.value = p > .395 ? 1 : 0; this.bag.strip.visible = p > .395 && p < .84; u.uVoid.value = sseg(p, .62, .76);
+    const peel = seg(p, .4, .6), tilt = sseg(p, .36, .5) * (1 - sseg(p, .66, .8)) * .16; u.uPeel.value = peel; u.uOpen.value = sseg(p, .46, .68); u.uTear.value = p > .395 ? 1 : 0; this.bag.strip.visible = p > .395 && p < .84; u.uVoid.value = sseg(p, .62, .76) + sseg(p, .8, .88);
     const fly = seg(p, .56, .78); this.bag.strip.position.set(fly * 2.4, fly * 2.1 - fly * fly * 1.1, fly * 1.6); this.bag.strip.rotation.set(fly * 4, fly * 3, fly * -5);
     const idle = this.state === 'free' ? 1 : 0; b.position.copy(this.pos); b.position.y += Math.sin(t * 1.5) * .025 * idle * fl; b.rotation.set(tilt + app.mouse.y * .12 * idle * fl, spin + app.mouse.x * .32 * idle * (1 - sseg(p, .62, .74)), this.ang);  u.uWind.value = idle ? 0 : .05;
     this.burst.group.position.set(0, REST.y + .55 * S, 0); this.burst.set((p - .5) * 6.6); if (p > .84) this.burst.group.visible = false; this.guys.forEach((g, i) => { g.group.visible = p < .8; g.group.position.y -= sseg(p, .58, .74) * 2.4; if (i === 2) g.group.position.y -= sseg(p, 0, .06) * 1.6; });

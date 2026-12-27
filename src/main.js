@@ -62,7 +62,7 @@ async function boot() {
   eng.scene.add(chip.group, chip.crumbs); await warm(street); street.enterHero(.35); await step();
 
   const acts = $$('.act').map((el) => ({ el, id: el.dataset.act, w: map[el.dataset.act], beats: $$('.beat', el).map((b) => ({ b, a: +b.dataset.in, z: +b.dataset.out })) }));
-  const measure = () => { const vh = innerHeight; acts.forEach((a, i) => { a.top = a.el.offsetTop; a.h = a.el.offsetHeight - (i === acts.length - 1 ? vh : 0); }); app.max = document.body.scrollHeight - vh; street.ratio = acts[1].h / acts[2].h; };
+  const measure = () => { const vh = innerHeight; acts.forEach((a, i) => { a.top = a.el.offsetTop; a.h = a.el.offsetHeight - (i === acts.length - 1 ? vh : 0); }); app.max = document.body.scrollHeight - vh; street.ratio = acts[1].h / acts[2].h; flavors.ratio = acts[2].h / (acts[3].h / FLAVORS.length); };
   measure(); eng.onResize = measure; new ResizeObserver(measure).observe($('main'));
   const lenis = (app.lenis = new Lenis({ lerp: calm ? 1 : .075, wheelMultiplier: .9, autoRaf: false }));
 
@@ -95,7 +95,7 @@ async function boot() {
     if (a.id === 'tear' && p > .4 && p < .58 && app.vel > 1) app.sfx.rip();
     for (const k of acts) for (const b of k.beats) b.b.classList.toggle('on', k === a && p >= b.a && p < b.z);
     // Each flavour's words belong to its page: they come up with it and leave with it
-    const r = a.id === 'flavors' ? flavors.r : a.id === 'tunnel' ? (p - 1) * 2 : a.id === 'line' ? 8 + p * 4 : -9;
+    const r = a.id === 'flavors' ? flavors.r : a.id === 'tunnel' ? (p - 1) * flavors.ratio : a.id === 'line' ? 8 + p * 4 : -9;
     fl.forEach((e, n) => { const l = r - n, v = l > -.12 && l < .9; if (!v && !e.vis) return; e.vis = v; const s = e.style; s.visibility = v ? 'visible' : 'hidden'; s.opacity = (sseg(l, -.04, .16) * (1 - sseg(l, .6, .76))).toFixed(3); s.transform = calm ? 'none' : `translateY(${((1 - sseg(l, -.1, .22)) * 20 - sseg(l, .56, .86) * 34).toFixed(2)}vh)`; e.classList.toggle('on', l > .06 && l < .7); });
     cr = damp(cr, clamp(app.vel * -.7, -38, 38), 6, dt); cord.style.setProperty('--p', y / app.max); cord.style.setProperty('--r', `${cr + Math.sin(T * 1.6) * 5}deg`); cord.style.setProperty('--c', a.id === 'flavors' ? FLAVORS[flavors.i].main : '#d8201a');
     eng.render(T);

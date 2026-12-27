@@ -89,8 +89,8 @@ export function patch(mat, u, { edge = true, inner = false } = {}) {
       : s.vertexShader.replace('#include <begin_vertex>', `vGrid=aGrid;\n#include <begin_vertex>`);
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', BEGIN);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_HEAD}`)
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${FRAG_CUT}`);
-    if (inner) s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n { float a=mix(1.,smoothstep(.7,.92,vGrid.y),uVoid); gl_FragColor=vec4(gl_FragColor.rgb*a,a); }`); // deeper down, the tunnel takes over
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${FRAG_CUT}${inner ? '' : '\nif(uVoid>1.&&vGrid.y<(uVoid-1.)*.5) discard;'}`);
+    if (inner) s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n { float a=mix(1.,smoothstep(.7,.92,vGrid.y),min(uVoid,1.)); gl_FragColor=vec4(gl_FragColor.rgb*a,a); }`); // deeper down, the tunnel takes over
     if (edge) s.fragmentShader = s.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>\n${RIBS}`).replace('#include <map_fragment>', `#include <map_fragment>
       diffuseColor.rgb=max(vec3(0.),mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,1.14));
       if(uTear>.5&&uPeel>.0){ float e=smoothstep(.007,.003,abs(vGrid.y-tearLine(vGrid.x))); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.88,.92),e*step(vGrid.x,uPeel*1.35)); }`);

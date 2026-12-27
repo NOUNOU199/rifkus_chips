@@ -10,8 +10,8 @@ import { makeBag } from '../gl/bag.js';
 import { fbm } from '../gl/chips.js';
 import { flameMat } from '../gl/casbah.js';
 import { canvasTex, clayNormal } from '../gl/textures.js';
-import { backdrop, colU, surface, Drift, toon, edible } from '../gl/kit.js';
-import { food, spill } from '../gl/sculpt.js';
+import { backdrop, colU, surface, Drift, toon, inked, edible } from '../gl/kit.js';
+import { food, spill, PEP, OLI } from '../gl/sculpt.js';
 import { SEAM } from '../gl/engine.js';
 import { TOP, END } from './tunnel.js';
 
@@ -25,20 +25,21 @@ class World {
     this.bag = makeBag(f.id, { lib: app.lib, hi: true }); this.holder = new THREE.Group(); this.holder.add(this.bag.group); this.group.add(this.holder); this.build(app);
   }
   place(l, t) { // the pack turns to face you as its page comes up
-    const { eng, mouse, vel } = this.app, pt = eng.portrait, e = sseg(l, -.3, .12), i = FLAVORS.indexOf(this.f), s = pt ? 1.3 : 1.78, x = pt ? -.32 : -1.32 * Math.min(1.12, eng.aspect);
-    this.holder.position.set(x, lerp(-.9, pt ? .86 : .12, e) + Math.sin(t * 1.1 + i) * .04, -.45); this.holder.scale.setScalar(s); this.holder.rotation.set(mouse.y * -.08, (1 - e) * 1.05 + (pt ? .2 : .3) + mouse.x * .22 + Math.sin(t * .6 + i) * .06, (i % 2 ? -.07 : .09) + clamp(vel * -.003, -.1, .1)); this.bag.u.uTime.value = t;
+    let e = sseg(l, -.3, .12); const { eng, mouse, vel } = this.app, pt = eng.portrait, i = FLAVORS.indexOf(this.f), s = pt ? 1.3 : 1.78, x = pt ? -.32 : -1.32 * Math.min(1.12, eng.aspect);
+    if (!i) e = sseg(l, -1.1, .1); this.holder.position.set(x, lerp(-.9, pt ? .86 : .12, e) + Math.sin(t * 1.1 + i) * .04, -.45); this.holder.scale.setScalar(s); this.holder.rotation.set(mouse.y * -.08, (1 - e) * 1.05 + (pt ? .2 : .3) + mouse.x * .22 + Math.sin(t * .6 + i) * .06, (i % 2 ? -.07 : .09) + clamp(vel * -.003, -.1, .1)); this.bag.u.uTime.value = t;
   }
   build() {} step() {}
 }
 
 /* 1. Three cheese: molten goo */
 const FLOOR = { envMapIntensity: .5, specularIntensity: .3, clearcoat: .3, roughness: .3 };
-const POOL = 'vec3 W(vec2 q){ float x=(q.x-.5)*18., z=mix(4.,-8.,q.y); float d=distance(vec2(x,z),uP.xz); float y=uY+.05*sin(x*1.2+uTime)+.035*sin(z*1.3+uTime*1.1+x*.6)+.07*sin(d*4.6-uTime*3.4)*exp(-d*.7); for(int i=0;i<7;i++){ float f=float(i); float T=uTime*.32+H(f); float k=fract(T); vec2 c=vec2(H(f+floor(T))*11.-5.5,H(f*3.+floor(T))*5.-3.5); float g=length(vec2(x,z)-c); float gg=clamp(1.-g*g*1.7,0.,1.); y+=.2*sin(k*3.14159)*gg*gg; } return vec3(x,y,z); }';
+const POOL = 'vec3 W(vec2 q){ float x=(q.x-.5)*18., z=mix(4.,-8.,q.y)+max(0.,.06-q.y)*900.; float d=distance(vec2(x,z),uP.xz); float y=uY+.05*sin(x*1.2+uTime)+.035*sin(z*1.3+uTime*1.1+x*.6)+.07*sin(d*4.6-uTime*3.4)*exp(-d*.7); for(int i=0;i<7;i++){ float f=float(i); float T=uTime*.32+H(f); float k=fract(T); vec2 c=vec2(H(f+floor(T))*11.-5.5,H(f*3.+floor(T))*5.-3.5); float g=length(vec2(x,z)-c); float gg=clamp(1.-g*g*1.7,0.,1.); y+=.2*sin(k*3.14159)*gg*gg; } return vec3(x,y,z); }';
+export const cheeseGoo = () => phys({ color: '#ffb21c', roughness: .2, clearcoat: 1, clearcoatRoughness: .12, emissive: '#e06a00', emissiveIntensity: .16 });
 class Cheese extends World {
   build() {
-    const goo = () => phys({ color: '#ffb21c', roughness: .2, clearcoat: 1, clearcoatRoughness: .12, emissive: '#e06a00', emissiveIntensity: .16 }), g = this.group; this.T = { value: 0 }; this.G = { value: 0 }; this.P = { value: V() };
+    const goo = cheeseGoo, g = this.group; this.T = { value: 0 }; this.G = { value: 0 }; this.P = { value: V() };
     g.add((this.bg = backdrop(colU({ a: '#ffd65a', b: '#ff9410' }), 'float r=length(p-vec2(-.35,.05)); c=mix(a,b,smoothstep(.1,1.7,r)); c*=1.+.05*smoothstep(-.02,.02,sin(atan(p.y-.05,p.x+.35)*14.+uT*.1));')));
-    g.add(surface(goo(), { uTime: this.T, uG: this.G }, 'vec3 W(vec2 q){ float x=(q.x-.5)*13.,v=1.-q.y; float L=.72+.2*sin(x*1.1+1.)+.08*sin(x*3.1),tip=0.; for(int i=0;i<11;i++){ float f=float(i); float xi=-6.+f*1.2+.45*sin(f*7.3); float g=exp(-pow((x-xi)/(.17+.09*H(f)),2.)); L+=g*(.35+1.25*H(f+3.))*uG*(.86+.14*sin(uTime*.7+f)); tip+=g; } float z=-2.1+.34*sqrt(max(0.,1.-pow(v,9.)))+tip*.17*smoothstep(.5,.88,v)*(1.-smoothstep(.93,1.,v)); return vec3(x,2.85-v*L,z); }', 340, 60));
+    g.add(surface(goo(), { uTime: this.T, uG: this.G }, 'vec3 W(vec2 q){ float x=(q.x-.5)*13.,v0=1.-q.y,v=max(0.,(v0-.1)/.9); float L=.72+.2*sin(x*1.1+1.)+.08*sin(x*3.1),tip=0.; for(int i=0;i<11;i++){ float f=float(i); float xi=-6.+f*1.2+.45*sin(f*7.3); float g=exp(-pow((x-xi)/(.17+.09*H(f)),2.)); L+=g*(.35+1.25*H(f+3.))*uG*(.86+.14*sin(uTime*.7+f)); tip+=g; } float z=-2.1+.34*sqrt(max(0.,1.-pow(v,9.)))+tip*.17*smoothstep(.5,.88,v)*(1.-smoothstep(.93,1.,v)); return vec3(x,2.85-v*L+max(0.,.1-v0)*60.,z); }', 340, 66));
     const fl = goo(); fl.color.set('#f59200'); Object.assign(fl, FLOOR); fl.emissiveIntensity = .1; g.add(surface(fl, { uTime: this.T, uP: this.P, uY: { value: -1.95 } }, POOL, 220, 130));
     this.str = [-.16, .05, .2].map((o, i) => { const u = { uA: { value: V() }, uB: { value: V() }, uR: { value: .03 }, uS: { value: o } }, m = surface(goo(), u, 'vec3 W(vec2 q){ float a=q.x*6.28318,s=q.y*mix(q.y,1.,.3); vec3 c=mix(uA,uB,s); c.x+=sin(s*3.14159)*uS; float e=max(0.,1.-s/.085); float r=(uR+.085*exp(-s*8.)+.17*exp(-(1.-s)*6.))*sqrt(max(0.,1.-e*e)); return c+vec3(cos(a),0.,-sin(a))*r; }', 28, 72); g.add(m); return { u, o, i, m }; });
     this.dr = new Drift(g, serve(['emmental', 'edam', 'camembert', 'emmental', 'edam'], edible(.4, .35, { emissive: '#c46a00', emissiveIntensity: .06 })), [[-3.35, -.75, -.9, .78, 1.2, [.5, -.5, .12]], [.75, 1.2, -1.5, .8, 1.6, [.55, 3.5, -.2]], [1.85, -1.4, -.2, .85, 1.7, [.75, .9, .1]], [3.45, 1.15, -2.2, .95, 1.1, [.45, -.9, .1]], [-1.75, -1.5, .7, .62, 1.9, [.6, 3.0, .15]]], 3);
@@ -105,7 +106,7 @@ class Comic extends World {
     const g = this.group; g.add((this.bg = backdrop(colU({ a: '#17a3d6', b: '#0c6fa6', y: '#ffd21a', uC: new THREE.Vector2() }), `vec2 q=p-uC; float r=length(q); float ring=step(.5,fract(r*2.1-uT*.18)); c=mix(a,b,ring); float an=atan(q.y,q.x); float bl=step(r,.98+.13*(abs(fract(an*2.2282)-.5)*4.-1.)); float bk=step(r,1.03+.14*(abs(fract(an*2.2282)-.5)*4.-1.)); c=mix(c,vec3(.003,.006,.04),bk); c=mix(c,y,bl);
       vec2 d=mat2(.7071,-.7071,.7071,.7071)*p*24.; float dt=length(fract(d)-.5); float s=mix(.05,.46,clamp(.55-p.y*.55+(bl>.5?-.25+r*.5:0.),0.,1.)); vec3 dc=bl>.5?vec3(1.,.28,.01):vec3(.004,.05,.17); c=mix(c,dc,step(dt,s)*(bl>.5?.75:.5));`)));
     const L = ['slice', 'tomato', 'mushroom', 'slice', 'olive', 'mushroom', 'basil', 'olive', 'slice', 'basil'];
-    this.dr = new Drift(g, (i) => toon(food(L[i]), L[i] === 'olive' || L[i] === 'basil' ? .02 : .027), [[-3.35, .9, -1.4, 1, 1.3, [.1, .3, .5]], [-3.25, -1.0, -.5, .8, 1.7, [.3, 0, .2]], [.72, 1.25, -1.2, .95, 1.5, [.1, .2, -.3]], [3.2, 1.15, -1.9, .9, 1.2, [.1, -.4, -.5]], [.62, -.55, .8, .95, 2.2, [.8, 0, .4]], [3.3, -1.25, -.9, 1, 1.7, [0, -.3, .3]], [1.45, -1.4, -.4, .8, 1.9, [.1, .2, -.9]], [-2.0, -1.55, .7, 1, 2.1, [.9, 0, -.3]], [-1.6, 1.75, -1.9, .72, 1.1, [.1, .1, 2.4]], [2.2, 1.7, -1.6, .8, 1.3, [.1, 0, .8]]], 12);
+    this.dr = new Drift(g, (i) => { const o = toon(food(L[i]), L[i] === 'olive' || L[i] === 'basil' ? .02 : .027); return L[i] === 'slice' ? inked(o, [...PEP.map(([x, y]) => [x, y, .1, .164, .017]), ...OLI.map(([x, y]) => [x, y, .115, .092, .013])]) : o; }, [[-3.35, .9, -1.4, 1, 1.3, [.1, .3, .5]], [-3.25, -1.0, -.5, .8, 1.7, [.3, 0, .2]], [.72, 1.25, -1.2, .95, 1.5, [.1, .2, -.3]], [3.2, 1.15, -1.9, .9, 1.2, [.1, -.4, -.5]], [.62, -.55, .8, .95, 2.2, [.8, 0, .4]], [3.3, -1.25, -.9, 1, 1.7, [0, -.3, .3]], [1.45, -1.4, -.4, .8, 1.9, [.1, .2, -.9]], [-2.0, -1.55, .7, 1, 2.1, [.9, 0, -.3]], [-1.6, 1.75, -1.9, .72, 1.1, [.1, .1, 2.4]], [2.2, 1.7, -1.6, .8, 1.3, [.1, 0, .8]]], 12);
   }
   step(l, dt, t, c) { const { eng } = this.app; const q = this.app.flavors.rest(3); this.bg.material.uniforms.uC.value.set(lerp(q.x, c.s.x, .2) * eng.aspect, lerp(q.y, c.s.y, .2) + this.off); this.dr.update(l, Math.floor(t * 14) / 14); }
 }
@@ -188,7 +189,7 @@ const soft = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; retu
 export class Flavors {
   constructor(app) {
     this.app = app; app.flavors = this; const g = (this.group = new THREE.Group()); this.hemi = new THREE.HemisphereLight(); this.key = new THREE.DirectionalLight(); this.key.castShadow = true; const s = this.key.shadow; s.mapSize.set(1536, 1536); s.camera.left = s.camera.bottom = -4.6; s.camera.right = s.camera.top = 4.6; s.camera.far = 18; s.radius = 4; s.bias = -.0006; s.normalBias = .025; this.p1 = new THREE.PointLight('#fff', 1, 12, 1.6); this.p2 = new THREE.PointLight('#fff', 1, 12, 1.6); g.add(this.hemi, this.key, this.key.target, this.p1, this.p2);
-    this.n = FLAVORS.length; this.r = this.i = this.f = this.k = 0; this.worlds = FLAVORS.map((f) => { const [C, look] = LOOK[f.id], w = new C(app, f, look); g.add(w.group); return w; }); this.ringPose = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(.88, .1, .46).normalize()); this.eye = V();
+    this.n = FLAVORS.length; this.ratio = 2.5; this.r = this.i = this.f = this.k = 0; this.worlds = FLAVORS.map((f) => { const [C, look] = LOOK[f.id], w = new C(app, f, look); g.add(w.group); return w; }); this.ringPose = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(.88, .1, .46).normalize()); this.eye = V();
   }
   rig(w) {
     const L = w.look, sc = this.app.eng.scene, { chip } = this.app; this.worlds.forEach((o) => (o.group.visible = o === w)); this.hemi.color.copy(L.hemiA); this.hemi.groundColor.copy(L.hemiB); this.hemi.intensity = L.hemi; this.key.color.copy(L.key); this.key.intensity = L.keyI; this.key.position.set(...L.keyP); [['p1', this.p1], ['p2', this.p2]].forEach(([k, p]) => { p.color.copy(L[k][0]); p.intensity = L[k][1]; p.position.set(...L[k].slice(2)); }); sc.environment = this.app.envs[L.env]; sc.environmentIntensity = L.envI; sc.environmentRotation.set(0, 0, 0); sc.fog.color.copy(L.fog[0]); sc.fog.near = L.fog[1]; sc.fog.far = L.fog[2];
@@ -197,21 +198,25 @@ export class Flavors {
   show() { this.rig(this.worlds[this.i]); }
   // Where the chip settles in world i, on screen or (with out) in space
   rest(i, out) { const { eng } = this.app, pt = eng.portrait, x = pt ? .26 : -.045 + (i % 2 ? .02 : 0), y = pt ? .02 : [-.16, -.12, -.02, -.12, -.08, -.1, -.14, -.12][i]; if (!out) return { x, y }; const T = Math.tan(eng.camera.fov * Math.PI / 360) * 5.7; return out.set(x * T * eng.aspect, y * T, 1.3); }
+  size(i) { return this.app.eng.portrait ? .27 : [.42, .43, .4, .43, .42, .47, .47, .45][i]; }
+  // From the tunnel straight to the first resting place, in one glide across both acts. u: flavour pages before (-) or after the first page starts
+  landing(from, u, to = this.rest(0)) { const e = sseg(u, -.95, .3); return { x: lerp(from.x, to.x, e), y: lerp(from.y, to.y, e) + Math.sin(Math.PI * e) * .1, d: lerp(from.d, 5.7, e), h: lerp(from.h, this.size(0), e) }; }
   goal(p) {
-    const n = this.n, r = (this.r = clamp(p * n, 0, n - .0005)), i = (this.i = Math.floor(r)), f = (this.f = r - i), k = (this.k = sseg(f, .62, 1)), j = (i + 1) % n, pt = this.app.eng.portrait, id = FLAVORS[i].id, spit = id === 'poulet', o = this.rest(i), H = pt ? .27 : [.42, .43, .4, .43, .42, .47, .47, .45][i];
+    const n = this.n, r = (this.r = clamp(p * n, 0, n - .0005)), i = (this.i = Math.floor(r)), f = (this.f = r - i), k = (this.k = sseg(f, .62, 1)), j = (i + 1) % n, pt = this.app.eng.portrait, id = FLAVORS[i].id, spit = id === 'poulet', o = this.rest(i), H = this.size(i);
     // Down from the top edge, a pause in the middle, out through the bottom; then the seam carries it up to the next top edge
-    const inn = sseg(f, 0, spit ? .2 : .33), out = sseg(f, spit ? .57 : .47, .75), stay = lerp(TOP, o.y, inn) - .05 * Math.sin(Math.PI * seg(f, .2, .62)), fall = lerp(stay, -.8, out), ride = soft(lerp(-SEAM, SEAM, k) - .2, TOP, .3), y = -soft(-fall, -ride, .25), side = spit ? (pt ? .75 : .32) * (1 - sseg(f, .17, .33) + sseg(f, .46, .57)) : 0, home = sseg(f, .02, .3) * (1 - sseg(f, .5, .8));
-    return { x: (o.x + side) * home + Math.sin(f * Math.PI * 2) * (spit ? 0 : .035), y, d: 5.7, h: lerp(pt ? .25 : .38, H, home), a: shapeOf(i), b: shapeOf(j), k: seg(f, .68, .97), fa: id, fb: FLAVORS[j].id, pose: spit ? this.ringPose : null, poseK: spit ? sseg(f, .03, .16) * (1 - sseg(f, .57, .68)) : 0, stiff: 110 };
+    const inn = i ? sseg(f, 0, spit ? .2 : .33) : 1, out = sseg(f, spit ? .57 : .47, .75), stay = lerp(TOP, o.y, inn) - .05 * Math.sin(Math.PI * seg(f, .2, .62)), fall = lerp(stay, -.8, out), ride = soft(lerp(-SEAM, SEAM, k) - .2, TOP, .3), y = -soft(-fall, -ride, .25), side = spit ? (pt ? .75 : .32) * (1 - sseg(f, .17, .33) + sseg(f, .46, .57)) : 0, home = (i ? sseg(f, .02, .3) : 1) * (1 - sseg(f, .5, .8));
+    const g = { x: (o.x + side) * home + Math.sin(f * Math.PI * 2) * (spit ? 0 : .035), y, d: 5.7, h: lerp(pt ? .25 : .38, H, home), a: shapeOf(i), b: shapeOf(j), k: seg(f, .68, .97), fa: id, fb: FLAVORS[j].id, pose: spit ? this.ringPose : null, poseK: spit ? sseg(f, .03, .16) * (1 - sseg(f, .57, .68)) : 0, stiff: 110 };
+    return i === 0 && f < .3 ? { ...g, ...this.landing(this.app.tunnel.path(1), f, g) } : g;
   }
   pre() { const { eng, mouse } = this.app, c = eng.camera; c.position.set(mouse.x * .22, mouse.y * .12, 7); c.up.set(0, 1, 0); c.lookAt(mouse.x * .05, 0, 0); }
   near(p) { return p * this.n > this.n - .38; }
   link() { return { seam: true, k: this.k, goo: this.worlds[this.i].look.goo, seed: this.i, soft: .16 }; }
   // Coming out of the bag: the camera is still behind the first world, flying up to it
-  arrive(from, p) { const { eng } = this.app, c = eng.camera; this.r = this.i = this.f = this.k = 0; this.lead = p - 1; const z = c.position.z - END, x = c.position.x, y = c.position.y, q = (this.q ||= new THREE.Quaternion()).copy(c.quaternion), e = sseg(p, .72, 1); this.pre(); c.position.set(lerp(x, c.position.x, e), lerp(y, c.position.y, e), 7 + z); c.quaternion.copy(q.slerp(c.quaternion, e)); c.updateMatrixWorld(); }
+  arrive(from, p) { const { eng } = this.app, c = eng.camera; this.r = this.i = this.f = this.k = 0; this.lead = (p - 1) * this.ratio; const z = c.position.z - END, x = c.position.x, y = c.position.y, q = (this.q ||= new THREE.Quaternion()).copy(c.quaternion), e = sseg(p, .72, 1); this.pre(); c.position.set(lerp(x, c.position.x, e), lerp(y, c.position.y, e), 7 + z); c.quaternion.copy(q.slerp(c.quaternion, e)); c.updateMatrixWorld(); }
   update(p, dt, t, early) {
     const { app, worlds: W, i, f, k } = this, { eng, chip } = app, a = W[i], b = W[i + 1], cam = eng.camera; this.eye.copy(cam.position);
     const at = (off) => { cam.position.copy(this.eye); cam.position.y += off; cam.updateMatrixWorld(); chip.place(cam); }, run = (w, l, off) => { at(off); w.off = off * -.3; w.place(l, t); w.step(l, dt, t, chip); const u = w.bg.material.uniforms; u.uT.value = t; u.uAsp.value = eng.aspect; u.uOff.value = w.off; };
-    const down = -SINK * k, up = LIFT * (1 - k); if (k > 0 && b) run(b, f - 1, up); run(a, early ? this.lead * 1.5 : f, down); this.rig(a);
+    const down = -SINK * k, up = LIFT * (1 - k); if (k > 0 && b) run(b, f - 1, up); run(a, early ? this.lead : f, down); this.rig(a);
     const A = a.look, B = b?.look, hot = (w, m) => (w?.f.id === 'harissa' ? (w.h || 0) * m : w?.f.id === 'poulet' ? .22 * m : 0), set = (n) => (B ? lerp(A[n], B[n], k) : A[n]); eng.bloom.strength = set('bloom'); eng.fx.uVig.value = set('vig'); eng.fx.uCon.value = set('con'); eng.fx.uSat.value = set('sat'); eng.fx.uHeat.value = app.calm ? 0 : (hot(a, 1 - k) + hot(b, k)) * .5;
     if (k > 0 && b) eng.dual = { ...this.link(), flat: A.toon, x: chip.s.x, soft: b.f.id === 'kornix' ? .07 : .16, show: (n) => { at(n ? up : down); this.rig(n ? b : a); chip.out(1, 0); } };
     if (k > .02 !== this.torn) { this.torn = k > .02; if (this.torn) app.sfx.whoosh(); } const fire = i === 7 && !early; if (fire !== this.wasFire) { this.wasFire = fire; app.sfx.fire(fire); }
