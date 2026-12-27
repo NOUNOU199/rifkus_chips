@@ -34,3 +34,14 @@ export function track(keys) {
     return out;
   };
 }
+// A smooth curve through [t, value] keys that never turns back, starting and stopping gently
+export function glide(keys) {
+  const n = keys.length, d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d.push((keys[i + 1][1] - keys[i][1]) / (keys[i + 1][0] - keys[i][0]));
+  for (let i = 0; i < n; i++) m.push(i === 0 || i === n - 1 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i] || 1));
+  return (t) => {
+    let i = 0; while (i < n - 2 && t > keys[i + 1][0]) i++;
+    const h = keys[i + 1][0] - keys[i][0], u = clamp((t - keys[i][0]) / h), u2 = u * u, u3 = u2 * u;
+    return (2 * u3 - 3 * u2 + 1) * keys[i][1] + (u3 - 2 * u2 + u) * h * m[i] + (3 * u2 - 2 * u3) * keys[i + 1][1] + (u3 - u2) * h * m[i + 1];
+  };
+}

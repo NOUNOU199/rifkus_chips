@@ -1,6 +1,8 @@
 // The whole range pegged out on an Algiers rooftop clothesline
 import * as THREE from 'three';
 import { clamp, lerp, sseg, seg, damp } from '../util.js';
+import { TOP } from './tunnel.js';
+import { SEAM } from '../gl/engine.js';
 import { shapeOf } from './flavors.js';
 import { FLAVORS } from '../flavors.js';
 import { makeBag } from '../gl/bag.js';
@@ -32,8 +34,8 @@ export class Line {
     const pm = new THREE.MeshStandardMaterial({ color: '#178f9a', roughness: .6 }); posts.forEach((x) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.045, .055, 3.05, 14), pm); m.position.set(x, -.12, 0); m.castShadow = true; const a = new THREE.Mesh(new THREE.BoxGeometry(.05, .05, .6), pm); a.position.set(x, ROPE_Y + .2, 0); g.add(m, a); });
 
     const pin = new THREE.BoxGeometry(.034, .15, .05), pinM = ['#f7c331', '#e23c24', '#2a8bd4'].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: .5 }));
-    this.bags = FLAVORS.map((f, i) => { const b = makeBag(f.id, { foil: lib.foil, hi: true, wind: .05 }), h = new THREE.Group(), x = -i * GAP; h.position.set(x, this.ropeY(x), 0); b.group.scale.setScalar(BS); b.group.position.y = -.6 * BS; h.add(b.group); [-.26, .26].forEach((o, j) => { const p = new THREE.Mesh(pin, pinM[(i + j) % 3]); p.position.set(o, .01, 0); p.castShadow = true; h.add(p); }); g.add(h); return { ...b, h, i, foc: 0 }; });
-    this.cloths = [[GAP * 1.35, 'polo'], [GAP * 2.2, 'rug', 0], [-GAP * (n + .3), 'jersey'], [-GAP * (n + 1.2), 'rug', 1], [-GAP * (n + 2.1), 'polo']].map(([x, k, v]) => this.cloth(x, k, v)); this.idx = 0; this.cx = 0;
+    this.bags = FLAVORS.map((f, i) => { const b = makeBag(f.id, { lib, hi: true, wind: .05 }), h = new THREE.Group(), x = -i * GAP; h.position.set(x, this.ropeY(x), 0); b.group.scale.setScalar(BS); b.group.position.y = -.6 * BS; h.add(b.group); [-.26, .26].forEach((o, j) => { const p = new THREE.Mesh(pin, pinM[(i + j) % 3]); p.position.set(o, .01, 0); p.castShadow = true; h.add(p); }); g.add(h); return { ...b, h, i, foc: 0 }; });
+    this.cloths = [[GAP * 1.35, 'polo'], [GAP * 2.2, 'rug', 0], [-GAP * (n + .3), 'jersey'], [-GAP * (n + 1.2), 'rug', 1], [-GAP * (n + 2.1), 'polo']].map(([x, k, v]) => this.cloth(x, k, v)); this.lift = 0;
   }
   ropeY(x) { return this.sag((((POST - x) % (GAP * 2)) + GAP * 2) % (GAP * 2) / (GAP * 2)); }
   sag(k) { return ROPE_Y - Math.sin(Math.PI * k) * .13 + (k < .02 || k > .98 ? .02 : 0); }
@@ -52,18 +54,21 @@ export class Line {
   }
 
   at(p) { return lerp(-.55, FLAVORS.length - .45, sseg(p, 0, 1) * .35 + p * .65); }
+  near(p) { return p > .85; }
+  link(p) { return { seam: true, k: sseg(p, .85, 1), goo: '#ffcf12', seed: 9 }; }
+  arrive(from, p, L) { this.lift = 3 * (1 - L.k); }
   goal(p) {
     const n = FLAVORS.length, q = clamp(this.at(p), 0, n - .001), i = Math.floor(q), f = q - i, j = Math.min(n - 1, i + 1), pt = this.app.eng.portrait;
-    return { x: Math.sin(q * 2.2) * (pt ? .3 : .42), y: -.5 + Math.abs(Math.sin(q * Math.PI)) * .3 - (pt ? .12 : 0), d: 4.1, h: pt ? .17 : .27, a: shapeOf(i), b: shapeOf(j), k: seg(f, .3, .7), fa: FLAVORS[i].id, fb: FLAVORS[j].id, stiff: 55, spin: 2 };
+    const last = p > .8, e = sseg(p, 0, .13), out = sseg(p, .78, .9), hop = -.44 + .13 * Math.sin(q * Math.PI * 2 - 1.57) - (pt ? .12 : 0), fall = lerp(lerp(TOP, hop, e), -.8, out), ride = Math.min(TOP, lerp(-SEAM, SEAM, sseg(p, .85, 1)) - .2);
+    return { x: Math.sin(q * 2.2) * (pt ? .3 : .42) * e * (1 - out), y: Math.max(fall, ride), d: 4.6, h: lerp(pt ? .25 : .38, pt ? .17 : .27, e * (1 - out)), a: last ? 'leaf' : shapeOf(i), b: last ? 'corn' : shapeOf(j), k: last ? seg(p, .86, .99) : i === j ? 0 : seg(f, .2, .8), fa: last ? 'harissa' : FLAVORS[i].id, fb: last ? 'mhajeb' : FLAVORS[j].id, stiff: 70, spin: 1.4 };
   }
-  update(p, dt, t) {
+  update(p, dt, t, early) {
     const { app } = this, eng = app.eng, cam = eng.camera, q = this.at(p), x = -q * GAP, pt = eng.portrait, cur = Math.round(q);
     this.sky.u.uT.value = t; this.sun.position.set(x + 2.6, 5.2, 4.6); this.sun.target.position.set(x, -.3, 0); this.palms.forEach((m, i) => (m.userData.leaf.rotation.z = Math.sin(t * 1.1 + i) * .05));
     const vel = clamp(app.vel * .012, -.2, .2);
     this.bags.forEach((b) => { if (Math.abs(b.i - q) > 3.6) { b.h.visible = false; return; } b.h.visible = true; const u = b.u; u.uTime.value = t + b.i * 1.7; b.foc = damp(b.foc, b.i === cur ? 1 : 0, 5, dt); u.uWind.value = lerp(.085, .04, b.foc); b.h.rotation.y = b.foc * (app.mouse.x * .3 + Math.sin(t * .7) * .07) + clamp((b.i - q) * .12, -.3, .3); b.h.rotation.z = Math.sin(t * 1.3 + b.i) * .018 - vel; b.h.position.z = b.foc * .28; });
     this.cloths.forEach((c, i) => { c.u.uTime.value = t + i; c.m.rotation.z = -vel * .8; });
-    const z = pt ? 6.4 : 6.6, y = pt ? .05 : .22; cam.position.set(x + app.mouse.x * .2, y + app.mouse.y * .08, z); cam.up.set(0, 1, 0); cam.lookAt(x + app.mouse.x * .05, pt ? -.05 : .02, 0);
-    if (!eng.scene.fog) eng.scene.fog = new THREE.Fog('#000', 1, 30); eng.scene.fog.color.set('#9fd4ee'); eng.scene.fog.near = 12; eng.scene.fog.far = 95; eng.scene.environment = app.envs.noon; eng.scene.environmentIntensity = .42; eng.scene.environmentRotation.set(0, 0, 0); eng.bloom.strength = .04; eng.fx.uVig.value = .16; eng.fx.uCon.value = .28; eng.fx.uSat.value = .16;
-    if (p < .5) app.fade('#ffe9b8', 1 - sseg(p, 0, .05)); else app.fade('#0b0a24', sseg(p, .93, 1));
+    const z = pt ? 6.4 : 6.6, y = pt ? .05 : .22; cam.position.set(x + app.mouse.x * .2, y + app.mouse.y * .08, z); cam.up.set(0, 1, 0); cam.lookAt(x + app.mouse.x * .05, pt ? -.05 : .02, 0); cam.position.y += early ? this.lift : -1.1 * sseg(p, .85, 1);
+    eng.scene.fog.color.set('#9fd4ee'); eng.scene.fog.near = 12; eng.scene.fog.far = 95; eng.scene.environment = app.envs.noon; eng.scene.environmentIntensity = .42; eng.scene.environmentRotation.set(0, 0, 0); eng.bloom.strength = .04; eng.fx.uVig.value = .16; eng.fx.uCon.value = .28; eng.fx.uSat.value = .16; eng.fx.uHeat.value = 0;
   }
 }

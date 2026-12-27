@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { canvasTex, drawFrieze } from './textures.js';
+import { clamp } from '../util.js';
 
 const NX = 64, NY = 88, N = (NX + 1) * (NY + 1);
 let shared = null;
@@ -8,8 +9,10 @@ let shared = null;
 export async function loadBag() {
   const buf = new Int16Array(await (await fetch(`${import.meta.env.BASE_URL}data/bag.bin`)).arrayBuffer());
   const P = Float32Array.from(buf, (v) => v / 16000);
+  // The simulation pinches the waist more than a full packet does: let it out again
+  for (let o = 0; o < 4; o++) for (let j = 0; j <= NY; j++) for (let i = 0; i <= NX; i++) { const v = j / NY, k = Math.sin(Math.PI * v), t = clamp((.85 - v) / .3); P[(o * N + j * (NX + 1) + i) * 3] *= 1 + (o < 2 ? .17 * k ** .7 : .12 * k * t * t * (3 - 2 * t)); }
   shared = { closed: P.subarray(0, N * 6), open: P.subarray(N * 6) };
-  shared.lo = build(1); shared.hi = build(2);
+  shared.lo = build(.5); shared.hi = build(2);
   return shared;
 }
 
@@ -69,12 +72,15 @@ vec3 transformed=mix(position,aOpen,bagK()); { float d; vec2 w=bagWind(d); trans
 if(uPart>.5){ float L=clamp(uPeel*1.35-aGrid.x,0.,1.4); transformed.y+=L*L*.42; transformed.z+=L*L*.5+sin(L*5.)*.05*L; transformed.x+=L*L*.16; }
 transformed+=normalize(position+vec3(0.,0.,.001))*uHeat*.03*sin(uTime*21.+aGrid.y*22.+aGrid.x*13.);`;
 const FRAG_HEAD = /* glsl */`
-uniform float uTear,uPart,uPeel; varying vec2 vGrid;
+uniform float uTear,uPart,uPeel,uVoid; varying vec2 vGrid;
 float tearLine(float x){ return .927+.009*sin(x*23.)+.006*sin(x*71.+1.)+.004*sin(x*160.); }`;
 const FRAG_CUT = /* glsl */`
+{ float zz=abs(fract(vGrid.x*46.)-.5)*.009; if(vGrid.y>.9965-zz||vGrid.y<.0035+zz) discard; }
 if(uTear>.5){ float l=tearLine(vGrid.x); if(uPart<.5&&vGrid.y>l) discard; if(uPart>.5&&vGrid.y<l) discard; }`;
 
-export function patch(mat, u, { edge = true } = {}) {
+// Heat-sealed ribs across both ends, and a slightly richer print
+const RIBS = /* glsl */`{ float z=max(smoothstep(.934,.942,vGrid.y),smoothstep(.06,.052,vGrid.y)),f=fwidth(vGrid.y)*88.; float b=cos(vGrid.y*552.9)*z*(1.-smoothstep(.3,.6,f)); vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition),r1=cross(dy,normal),r2=cross(normal,dx); float dt=dot(dx,r1); vec3 q=normalize(abs(dt)*normal-.0035*sign(dt)*(dFdx(b)*r1+dFdy(b)*r2)); normal=q; clearcoatNormal=normalize(mix(clearcoatNormal,q,z)); }`;
+export function patch(mat, u, { edge = true, inner = false } = {}) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}`);
@@ -84,10 +90,12 @@ export function patch(mat, u, { edge = true } = {}) {
     s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', BEGIN);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG_HEAD}`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n${FRAG_CUT}`);
-    if (edge) s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+    if (inner) s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n { float a=mix(1.,smoothstep(.7,.92,vGrid.y),uVoid); gl_FragColor=vec4(gl_FragColor.rgb*a,a); }`); // deeper down, the tunnel takes over
+    if (edge) s.fragmentShader = s.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>\n${RIBS}`).replace('#include <map_fragment>', `#include <map_fragment>
+      diffuseColor.rgb=max(vec3(0.),mix(vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))),diffuseColor.rgb,1.14));
       if(uTear>.5&&uPeel>.0){ float e=smoothstep(.007,.003,abs(vGrid.y-tearLine(vGrid.x))); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.88,.92),e*step(vGrid.x,uPeel*1.35)); }`);
   };
-  mat.customProgramCacheKey = () => `bag${edge}`;
+  mat.customProgramCacheKey = () => `bag${edge}${inner}`;
   return mat;
 }
 
@@ -121,20 +129,26 @@ function backTex(f, logo) {
   });
 }
 
-export function makeBag(id, { foil, hi = false, inside = false, rough = .34, wind = 0 } = {}) {
-  const u = { uOpen: { value: 0 }, uPeel: { value: 0 }, uTear: { value: 0 }, uPart: { value: 0 }, uTime: { value: 0 }, uWind: { value: wind }, uGust: { value: 0 }, uHeat: { value: 0 } };
-  const mk = (map, uu) => patch(new THREE.MeshPhysicalMaterial({ map, roughness: rough, metalness: .06, normalMap: foil, normalScale: new THREE.Vector2(.2, .2), clearcoat: .55, clearcoatRoughness: .28, envMapIntensity: .95 }), uu);
+const film = (id, side, lib) => new THREE.MeshPhysicalMaterial({ map: packTex[id][side], roughness: .42, metalness: .05, normalMap: lib.film, normalScale: new THREE.Vector2(.55, .55), clearcoat: .75, clearcoatRoughness: .2, clearcoatNormalMap: lib.film, clearcoatNormalScale: new THREE.Vector2(.5, .5), envMapIntensity: .95 });
+const knobs = (wind = 0) => ({ uOpen: { value: 0 }, uPeel: { value: 0 }, uTear: { value: 0 }, uPart: { value: 0 }, uTime: { value: 0 }, uWind: { value: wind }, uGust: { value: 0 }, uHeat: { value: 0 }, uVoid: { value: 0 } });
+const shade = (u) => patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), u, { edge: false });
+
+// A whole pile of one flavour in a single draw
+export function makePile(id, n, lib) { const u = knobs(), m = new THREE.InstancedMesh(shared.lo, ['front', 'back'].map((s) => patch(film(id, s, lib), u)), n); m.customDepthMaterial = shade(u); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; return m; }
+
+export function makeBag(id, { lib, hi = false, inside = false, wind = 0 } = {}) {
+  const u = knobs(wind), mk = (side, uu) => patch(film(id, side, lib), uu), dep = shade;
   const geo = hi ? shared.hi : shared.lo, grp = new THREE.Group();
-  const dep = (uu) => patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), uu, { edge: false });
-  const body = new THREE.Mesh(geo, [mk(packTex[id].front, u), mk(packTex[id].back, u)]);
+  const body = new THREE.Mesh(geo, [mk('front', u), mk('back', u)]);
   body.castShadow = true; body.receiveShadow = true; body.customDepthMaterial = dep(u); grp.add(body);
   let strip = null;
   if (inside) {
     const us = { ...u, uPart: { value: 1 } };
     strip = new THREE.Group();
-    const sm = new THREE.Mesh(geo, [mk(packTex[id].front, us), mk(packTex[id].back, us)]); sm.customDepthMaterial = dep(us); sm.castShadow = true;
-    const silver = (uu) => patch(new THREE.MeshStandardMaterial({ color: '#d9dde4', metalness: 1, roughness: .34, normalMap: foil, normalScale: new THREE.Vector2(.5, .5), side: THREE.BackSide, envMapIntensity: 1.1 }), uu, { edge: false });
-    grp.add(new THREE.Mesh(geo, silver(u))); strip.add(sm, new THREE.Mesh(geo, silver(us))); grp.add(strip); strip.visible = false;
+    const sm = new THREE.Mesh(geo, [mk('front', us), mk('back', us)]); sm.customDepthMaterial = dep(us); sm.castShadow = true;
+    const lin = (t) => { const c = t.clone(); c.repeat.set(2, 1); c.needsUpdate = true; return c; }, lm = lin(lib.lining.map), ln = lin(lib.lining.nrm);
+    const inner = (uu) => patch(new THREE.MeshStandardMaterial({ map: lm, metalness: .72, roughness: .43, normalMap: ln, normalScale: new THREE.Vector2(.7, .7), side: THREE.BackSide, emissive: '#c9a98c', emissiveIntensity: .2, emissiveMap: lm }), uu, { edge: false, inner: true });
+    grp.add(new THREE.Mesh(geo, inner(u))); strip.add(sm, new THREE.Mesh(geo, inner(us))); grp.add(strip); strip.visible = false;
   }
   return { group: grp, body, strip, u, mats: body.material };
 }

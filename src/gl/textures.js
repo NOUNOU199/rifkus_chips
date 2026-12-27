@@ -13,13 +13,13 @@ export function canvasTex(w, h, draw, { srgb = true, repeat = false, aniso = 8 }
 }
 
 // Tiling height field -> normal map
-function heightToNormal(size, H, strength) {
+function heightToNormal(size, H, strength, tall = size) {
   const c = document.createElement('canvas');
-  c.width = c.height = size;
+  c.width = size; c.height = tall;
   const g = c.getContext('2d');
-  const id = g.createImageData(size, size);
-  const at = (x, y) => H[((y + size) % size) * size + ((x + size) % size)];
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+  const id = g.createImageData(size, tall);
+  const at = (x, y) => H[((y + tall) % tall) * size + ((x + size) % size)];
+  for (let y = 0; y < tall; y++) for (let x = 0; x < size; x++) {
     const dx = (at(x + 1, y) - at(x - 1, y)) * strength, dy = (at(x, y + 1) - at(x, y - 1)) * strength;
     const l = Math.hypot(dx, dy, 1), i = (y * size + x) * 4;
     id.data[i] = (-dx / l * 0.5 + 0.5) * 255;
@@ -32,34 +32,6 @@ function heightToNormal(size, H, strength) {
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = 8;
   return t;
-}
-
-// Crumpled foil: folded planes (tiling Worley ridges at two scales)
-export function foilNormal(size = 512, seed = 7) {
-  const r = rng(seed), H = new Float32Array(size * size);
-  for (const [n, amp] of [[16, 1], [60, 0.42]]) {
-    const pts = Array.from({ length: n }, () => [r() * size, r() * size, (r() - 0.5) * 2, (r() - 0.5) * 2, r()]);
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      let b = 1e9, v = 0;
-      for (const p of pts) {
-        let dx = x - p[0], dy = y - p[1];
-        if (dx > size / 2) dx -= size; else if (dx < -size / 2) dx += size;
-        if (dy > size / 2) dy -= size; else if (dy < -size / 2) dy += size;
-        const d = dx * dx + dy * dy;
-        if (d < b) { b = d; v = (dx * p[2] + dy * p[3]) / size * 5 + p[4] * 0.35; }
-      }
-      H[y * size + x] += v * amp;
-    }
-  }
-  // soften the creases
-  const B = new Float32Array(H.length);
-  const at = (x, y) => H[((y + size) % size) * size + ((x + size) % size)];
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    let s = 0;
-    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) s += at(x + i, y + j);
-    B[y * size + x] = s / 25;
-  }
-  return heightToNormal(size, B, 9);
 }
 
 export function grainNormal(size = 256, seed = 3) {
@@ -105,4 +77,36 @@ export function clayNormal(size = 384, seed = 5) {
     H[y * size + x] = v;
   }
   return heightToNormal(size, H, 2.1);
+}
+
+// Tiling value noise, n cells per side
+function tileNoise(n, seed) {
+  const r = rng(seed), g = Float32Array.from({ length: n * n }, r), f = (t) => t * t * (3 - 2 * t);
+  return (u, v) => { const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), a = f(x - i), b = f(y - j), q = (p, o) => g[((o % n) + n) % n * n + ((p % n) + n) % n]; return (q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b; };
+}
+
+// The inside of the packet: matt silver-grey film, folded and creased, with the grease and spice crisps leave on it
+export function lining(size = 512) {
+  const H = new Float32Array(size * size), F = new Float32Array(size * size), big = tileNoise(5, 12), glow = tileNoise(4, 13), W = tileNoise(7, 90), W2 = tileNoise(7, 91);
+  // One unbroken sheet folded into flat facets, at three sizes
+  const sheet = (n, seed) => { const r = rng(seed), g = Float32Array.from({ length: n * n }, r), d = Float32Array.from({ length: n * n }, r), q = (i, j) => g[(j % n) * n + (i % n)]; return (u, v) => { const x = (u + 1) * n, y = (v + 1) * n, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, A = q(i, j), B = q(i + 1, j), C = q(i, j + 1), D = q(i + 1, j + 1); return d[(j % n) * n + (i % n)] > .5 ? (a + b < 1 ? A + (B - A) * a + (C - A) * b : D + (C - D) * (1 - a) + (B - D) * (1 - b)) : a > b ? A + (B - A) * a + (D - B) * b : A + (D - C) * a + (C - A) * b; }; };
+  for (const [n, amp, seed] of [[7, 1, 5], [16, .9, 6], [37, .3, 7]]) { const f = sheet(n, seed); for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const u = x / size, v = y / size, h = f(u + (W(u, v) - .5) * .12, v + (W2(u, v) - .5) * .12); H[y * size + x] += h * amp / n; F[y * size + x] += (h - .5) * amp * .4; } }
+  const soft = new Float32Array(H.length), g = (x, y) => H[((y + size) % size) * size + ((x + size) % size)]; for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) soft[y * size + x] = (g(x, y) * 2 + g(x - 1, y) + g(x + 1, y) + g(x, y - 1) + g(x, y + 1)) / 6;
+  const nrm = heightToNormal(size, soft, 230);
+  const map = canvasTex(size * 2, size * 2, (c, w) => {
+    const id = c.createImageData(w, w), d = id.data; for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const k = .8 + F[(y >> 1) * size + (x >> 1)] * .16 + (big(x / w, y / w) - .5) * .1, i = (y * w + x) * 4; d[i] = 222 * k; d[i + 1] = 217 * k; d[i + 2] = 210 * k; d[i + 3] = 255; } c.putImageData(id, 0, 0);
+    const r = rng(8), wrap = (x, y, R, f) => { for (const a of [0, -w, w]) for (const b of [0, -w, w]) if (x + a > -R && x + a < w + R && y + b > -R && y + b < w + R) { c.save(); c.translate(x + a, y + b); f(); c.restore(); } };
+    for (let i = 0; i < 18; i++) { const R = 30 + r() * 120, x = r() * w, y = r() * w, t = r(), g = c.createRadialGradient(0, 0, 0, 0, 0, R); g.addColorStop(0, `rgba(150,100,50,${.05 + t * .09})`); g.addColorStop(.75, `rgba(140,92,46,${.05 + t * .08})`); g.addColorStop(1, 'rgba(140,84,36,0)'); wrap(x, y, R, () => { c.scale(1, .7 + t * .3); c.fillStyle = g; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill(); }); }
+    const spice = ['#c4521a', '#de8a2e', '#96300f', '#e8a63e', '#6f2a10']; for (let k = 0; k < 34; k++) { const cx = r() * w, cy = r() * w, R = 40 + r() * 150, n = 24 + r() * 60; for (let i = 0; i < n; i++) { const a = r() * 6.283, q = R * r(), s = .8 + r() ** 3 * 4.4, x = (cx + Math.cos(a) * q + w) % w, y = (cy + Math.sin(a) * q + w) % w; c.globalAlpha = .55 + r() * .45; c.fillStyle = spice[(r() * 5) | 0]; wrap(x, y, 6, () => { c.beginPath(); c.ellipse(0, 0, s, s * (.5 + r() * .5), a, 0, 7); c.fill(); }); } } c.globalAlpha = 1;
+  }, { repeat: true });
+  const gl = canvasTex(256, 256, (c, w) => { const id = c.createImageData(w, w), d = id.data; for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const k = Math.max(0, glow(x / w, y / w) - .3) ** 1.5 * 1.5, i = (y * w + x) * 4; d[i] = 255 * k; d[i + 1] = 215 * k; d[i + 2] = 170 * k; d[i + 3] = 255; } c.putImageData(id, 0, 0); }, { repeat: true });
+  return { map, nrm, glow: gl };
+}
+
+// Stretch marks in the printed film: pleats running in from both seals and the corners
+export function filmNormal(w = 384, h = 536) {
+  const r = rng(19), H = new Float32Array(w * h), n = tileNoise(5, 3), n2 = tileNoise(11, 4);
+  const P = Array.from({ length: 46 }, (_, i) => ({ top: i % 2, x: (i + r()) / 46, len: .1 + r() ** 2 * .36, wd: .006 + r() * .014, sl: (r() - .5) * .5, a: .4 + r() * .6 }));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = x / w, v = y / h; let k = n(u, v) * .55 + n2(u, v) * .16; for (const p of P) { const t = (p.top ? v : 1 - v) - .06; if (t < 0 || t > p.len) continue; const s = t / p.len, q = (u - p.x - p.sl * t * (p.x < .5 ? 1 : -1)) / (p.wd * (1 + s * 1.6)); k += p.a * .2 * (1 - s) * Math.min(1, t * 40) * Math.exp(-q * q); } H[y * w + x] = k; }
+  const t = heightToNormal(w, H, 5, h); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
 }
