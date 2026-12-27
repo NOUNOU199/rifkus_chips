@@ -101,6 +101,17 @@ export class Engine {
     for (const [col, k, x, y, z, w, h] of strips) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(k), side: THREE.DoubleSide, toneMapped: false })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); }
     const t = pm.fromScene(s, .02).texture; pm.dispose(); return t;
   }
+  // The light between two of these, mixed on the graphics card: every face of the two cubes, at every blur level
+  mixEnv(a, b, k) {
+    k = Math.round(k * 128) / 128; if (k <= 0) return a; if (k >= 1) return b; let m = this.em; const r = this.renderer, n = a.image.width || a.mipmaps[0].width, levels = a.mipmaps.length;
+    if (!m) {
+      m = this.em = { k: -1, rt: new THREE.WebGLCubeRenderTarget(n, { type: THREE.HalfFloatType, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: false, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: false }), q: new FullScreenQuad(new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { a: { value: a }, b: { value: b }, k: { value: 0 }, lod: { value: 0 }, f: { value: new THREE.Matrix3() } }, vertexShader: 'varying vec2 v; void main(){ v=uv*2.-1.; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: 'varying vec2 v; uniform samplerCube a,b; uniform float k,lod; uniform mat3 f; void main(){ vec3 d=f*vec3(v,1.); gl_FragColor=mix(textureLod(a,d,lod),textureLod(b,d,lod),k); }' })) };
+      for (let l = 0; l < levels; l++) m.rt.texture.mipmaps.push({ width: n >> l, height: n >> l }); m.rt.texture.isPMREMTexture = true; // rows below: where a face's across, up and out point
+      m.f = [[0, 0, 1, 0, -1, 0, -1, 0, 0], [0, 0, -1, 0, -1, 0, 1, 0, 0], [1, 0, 0, 0, 0, 1, 0, 1, 0], [1, 0, 0, 0, 0, -1, 0, -1, 0], [1, 0, 0, 0, -1, 0, 0, 0, 1], [-1, 0, 0, 0, -1, 0, 0, 0, -1]];
+    }
+    if (m.k !== k) { m.k = k; const u = m.q.material.uniforms, was = r.getRenderTarget(), ac = r.autoClear; r.autoClear = false; u.a.value = a; u.b.value = b; u.k.value = k; for (let l = 0; l < levels; l++) { u.lod.value = l; m.rt.viewport.set(0, 0, n >> l, n >> l); for (let i = 0; i < 6; i++) { u.f.value.set(...m.f[i]); r.setRenderTarget(m.rt, i, l); m.q.render(r); } } r.autoClear = ac; r.setRenderTarget(was); }
+    return m.rt.texture;
+  }
   render(t) {
     const r = this.renderer, fx = this.fx, b = this.bloom, on = b.strength > .02; fx.uT.value = t % 100; this.t = t; const tex = this.world.render(r, this.rt); fx.uBloom.value = on ? b.strength * .42 : 0;
     if (on) fx.tBloom.value = b.render(r, tex, this.rt.width, this.rt.height); fx.tDiffuse.value = tex; r.setRenderTarget(null); this.final.render(r);
@@ -108,15 +119,15 @@ export class Engine {
 }
 
 export function makeSky() {
-  const u = { uTop: { value: new THREE.Color('#070c2c') }, uBot: { value: new THREE.Color('#27337a') }, uRayA: { value: new THREE.Color('#c8391a') }, uRayB: { value: new THREE.Color('#f2852a') }, uGlow: { value: new THREE.Color('#ffc353') }, uDay: { value: 0 }, uT: { value: 0 }, uStar: { value: 1 }, uC: { value: new THREE.Vector2(0, .04) }, uMoon: { value: 1 }, uSea: { value: 0 }, uSeaCol: { value: new THREE.Color('#1473b5') } };
+  const u = { uTop: { value: new THREE.Color('#070c2c') }, uBot: { value: new THREE.Color('#27337a') }, uRayA: { value: new THREE.Color('#c8391a') }, uRayB: { value: new THREE.Color('#f2852a') }, uGlow: { value: new THREE.Color('#ffc353') }, uDay: { value: 0 }, uT: { value: 0 }, uStar: { value: 1 }, uC: { value: new THREE.Vector2(0, .04) }, uEdge: { value: .28 }, uMoon: { value: 1 }, uMP: { value: new THREE.Vector2(.335, .335) }, uSea: { value: 0 }, uSeaCol: { value: new THREE.Color('#1473b5') } };
   const m = new THREE.Mesh(new THREE.SphereGeometry(150, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, uniforms: u, vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec3 d; uniform vec3 uTop,uBot,uRayA,uRayB,uGlow,uSeaCol; uniform float uDay,uT,uStar,uMoon,uSea; uniform vec2 uC;
+    fragmentShader: `varying vec3 d; uniform vec3 uTop,uBot,uRayA,uRayB,uGlow,uSeaCol; uniform float uDay,uT,uStar,uMoon,uSea,uEdge; uniform vec2 uC,uMP;
       float h(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
       void main(){ vec3 n=normalize(d); vec2 q=n.xy/max(.05,-n.z); vec3 col=mix(uBot,uTop,smoothstep(-.02,.5,n.y));
         if(uStar>0.){ vec3 g=n*95.; vec3 i=floor(g); float r=h(i); vec3 f=fract(g)-.5; float s=smoothstep(.2,.0,length(f+(.3*(vec3(h(i+1.),h(i+2.),h(i+3.))-.5))))*step(.985,r)*smoothstep(-.02,.2,n.y); col+=s*uStar*(.6+.4*sin(uT*2.+r*900.)); }
-        if(uMoon>0.&&n.z<0.){ vec2 m=q-vec2(.335,.335); float a=smoothstep(.0535,.052,length(m)); float b=smoothstep(.05,.0515,length(m-vec2(.024,.012))); col=mix(col,vec3(.98,.95,.82)*1.15,a*b*uMoon); col+=vec3(.25,.28,.5)*uMoon*.35*exp(-length(m)*7.); }
-        if(uDay>0.){ vec2 p=q-uC; float an=atan(p.y,p.x)+uT*.035; float r=length(p); float ray=smoothstep(-.06,.06,sin(an*13.)); vec3 dc=mix(uRayA,uRayB,ray); dc=mix(dc,uGlow,exp(-r*3.4)*.95); dc=mix(dc,uGlow*.95,smoothstep(.12,-.1,q.y)*.35); float rv=uDay*3.4; float k=n.z<0.?smoothstep(rv,rv-.28,r):step(.95,uDay); float rim=n.z<0.?exp(-pow((r-rv+.1)*7.,2.))*(1.-smoothstep(.6,1.,uDay)):0.; col=mix(col,dc,k)+rim*vec3(1.,.8,.4); }
+        if(uMoon>0.&&n.z<0.){ vec2 m=q-uMP; float a=smoothstep(.0535,.052,length(m)); float b=smoothstep(.05,.0515,length(m-vec2(.024,.012))); col=mix(col,vec3(.98,.95,.82)*1.15,a*b*uMoon); col+=vec3(.25,.28,.5)*uMoon*.35*exp(-length(m)*7.); }
+        if(uDay>0.){ vec2 p=q-uC; float an=atan(p.y,p.x)+uT*.035; float r=length(p); float ray=smoothstep(-.06,.06,sin(an*13.)); vec3 dc=mix(uRayA,uRayB,ray); dc=mix(dc,uGlow,exp(-r*3.4)*.95); dc=mix(dc,uGlow*.95,smoothstep(.12,-.1,q.y)*.35); float rv=uDay*3.4; float k=n.z<0.?1.-smoothstep(rv-uEdge,rv,r):0.; k=max(k,smoothstep(.85,.97,uDay)); float rim=n.z<0.?exp(-pow((r-rv+.1)*7.,2.))*(1.-smoothstep(.6,1.,uDay)):0.; rim*=smoothstep(.02,.3,uDay); col+=vec3(.8,.22,.16)*.3*exp(-max(0.,r-rv+.08)*7.)*(1.-smoothstep(.3,.7,uDay))*smoothstep(0.,.07,uDay); col=mix(col,dc,k)+rim*vec3(1.,.8,.4); }
         if(uSea>0.){ float s=smoothstep(.002,-.002,n.y); float w=.5+.5*sin(n.x*260./(abs(n.y)*30.+.3)+uT*1.4); col=mix(col,uSeaCol*(.9+.25*w*smoothstep(-.14,0.,n.y)),s*uSea); }
         gl_FragColor=vec4(col,1.); }`,
   }));

@@ -13,7 +13,7 @@ Then open the address it prints. `npm run build` writes the finished site to `di
 
 ## Filming
 
-- Add `?auto` to the address, or press **P**, and the page scrolls itself from start to end in about 77 seconds. `?auto=45` makes the run last 45 seconds. Press **P** again to stop.
+- Add `?auto` to the address, or press **P**, and the page scrolls itself from start to end in about 81 seconds. `?auto=45` makes the run last 45 seconds. Press **P** again to stop.
 - For a vertical video, make the browser window tall and narrow before you start. The page switches to its phone layout.
 - Press **H** to hide the logo, the sound button and the rope.
 - Add `?hq` to stop the page from lowering its resolution to stay smooth (`?hq&auto=45` works too). Use it only when nothing heavy is running on the computer.
@@ -23,7 +23,7 @@ Then open the address it prints. `npm run build` writes the finished site to `di
 
 It plays as one continuous shot. Each scene hands the chip to the next one, with no cuts or fades to black.
 
-1. Night over the casbah, the bag on its rope
+1. Night over the casbah, with the cone characters asleep on the wall. The pack rises behind the roofs like the sun, daylight spreads out from it and wakes them up, then it flies over the houses towards us, turning
 2. The bag tears open, the chip comes out, then drops back in through the opening
 3. The flight through the inside of the bag. The chip turns from a cone into a ring, then into a potato chip. It flies out of the open end into strings of melted cheese, which stretch, cover it while it changes shape, and leave it hanging in the first flavour
 4. The eight flavours. The chip comes in from the top (in the first one, straight out of the bag), leaves by the bottom, and changes shape on the way
@@ -51,7 +51,8 @@ It plays as one continuous shot. Each scene hands the chip to the next one, with
 - The ring on the spit (gravity, friction, slope of the bar): `src/gl/spit.js`
 - The travelling chip and its shapes: `src/gl/herochip.js`
 - The packs, inside and out: `src/gl/bag.js`
-- The rope, ring and clip the first pack hangs from: `src/gl/rope.js`
+- The opening (path of the pack, size of the daylight, camera): the curves at the top of `src/acts/street.js`
+- How the town turns from night to day: `src/gl/dawn.js`
 - The number of packs at the end and where they sit: `PACKS` in `src/acts/terrace.js`
 - Pack pictures: `public/packs/`
 

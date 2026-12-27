@@ -70,18 +70,3 @@ export class Burst {
     this.sets.forEach((m) => (m.instanceMatrix.needsUpdate = true));
   }
 }
-
-export class Confetti {
-  constructor(n = 260) {
-    this.m = new THREE.InstancedMesh(new THREE.PlaneGeometry(.07, .045), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), n); this.m.frustumCulled = false; this.m.visible = false;
-    const c = new THREE.Color(), pal = ['#f7e33a', '#ffffff', '#1f7fd0', '#1ea35a', '#f2901d']; this.p = [];
-    for (let i = 0; i < n; i++) { this.m.setColorAt(i, c.set(pal[i % 5])); this.p.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), r: Math.random() * 6, w: 4 + Math.random() * 8, ax: new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize() }); }
-    this.q = new THREE.Quaternion(); this.mx = new THREE.Matrix4(); this.one = new THREE.Vector3(1, 1, 1); this.life = 0;
-  }
-  fire(x, y, z) { this.life = 6; this.m.visible = true; for (const c of this.p) { const a = Math.random() * 6.28, s = 2 + Math.random() * 6; c.p.set(x, y, z); c.v.set(Math.cos(a) * s, 1.5 + Math.random() * 6, Math.sin(a) * s * .55); } }
-  update(dt) {
-    if (this.life <= 0) return; this.life -= dt; if (this.life <= 0) { this.m.visible = false; return; }
-    this.p.forEach((c, i) => { c.v.multiplyScalar(Math.exp(-1.9 * dt)); c.v.y -= 2.6 * dt; c.p.addScaledVector(c.v, dt); c.p.x += Math.sin(this.life * 3 + i) * .25 * dt; c.r += c.w * dt; this.q.setFromAxisAngle(c.ax, c.r); this.m.setMatrixAt(i, this.mx.compose(c.p, this.q, this.one)); });
-    this.m.instanceMatrix.needsUpdate = true;
-  }
-}

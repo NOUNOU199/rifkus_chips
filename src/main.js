@@ -59,7 +59,7 @@ async function boot() {
     solo(() => { sc.environment = app.envs.day; R.setRenderTarget(tiny); R.render(sc, eng.camera); });
     sc.add(w.group); w.group.visible = false;
   };
-  eng.scene.add(chip.group, chip.crumbs); await warm(street); street.enterHero(.35); await step();
+  eng.scene.add(chip.group, chip.crumbs); await warm(street); if (!qs.has('auto')) street.enterHero(.35); await step();
 
   const acts = $$('.act').map((el) => ({ el, id: el.dataset.act, w: map[el.dataset.act], beats: $$('.beat', el).map((b) => ({ b, a: +b.dataset.in, z: +b.dataset.out })) }));
   const measure = () => { const vh = innerHeight; acts.forEach((a, i) => { a.top = a.el.offsetTop; a.h = a.el.offsetHeight - (i === acts.length - 1 ? vh : 0); }); app.max = document.body.scrollHeight - vh; street.ratio = acts[1].h / acts[2].h; flavors.ratio = acts[2].h / (acts[3].h / FLAVORS.length); };
@@ -120,10 +120,10 @@ function wire(app, acts, lenis) {
 // One continuous glide through every scene: the speed changes, but never in jumps
 function autopilot(app, lenis) {
   if (app.flying) { lenis.stop(); lenis.start(); app.flying = false; document.body.classList.remove('film'); return; }
-  app.flying = true; document.body.classList.add('film'); const { acts } = app, run = [['hero', 1, 2.4], ['tear', .5, 4.6], ['tear', 1, 6.4], ['tunnel', 1, 9.6], ['flavors', 1, 37], ['line', 1, 7.4], ['terrace', 1, 3]], total = run.reduce((s, r) => s + r[2], 0), want = +qs.get('auto') || 0, S = want > 10 ? want - 7 : total;
+  app.flying = true; document.body.classList.add('film'); const { acts } = app, run = [['hero', 1, 5.4], ['tear', .5, 4.6], ['tear', 1, 6.4], ['tunnel', 1, 9.6], ['flavors', 1, 37], ['line', 1, 7.4], ['terrace', 1, 3]], total = run.reduce((s, r) => s + r[2], 0), want = +qs.get('auto') || 0, S = want > 10 ? want - 7.6 : total;
   const at = (id, p) => { const a = acts.find((k) => k.id === id); return a.top + a.h * p; }, wait = (s) => new Promise((r) => setTimeout(r, s * 1000)), land = () => { app.flying = false; document.body.classList.remove('film'); };
   (async () => {
-    lenis.scrollTo(0, { immediate: true }); await app.ready; app.street.enterHero(.2); await wait(3); if (!app.flying) return;
+    lenis.scrollTo(0, { immediate: true }); await app.ready; app.street.enterHero(.2); await wait(3.6); if (!app.flying) return;
     let t = 0; const keys = [[0, 0], ...run.map(([id, p, s]) => [(t += s) / total, at(id, p)])], path = glide(keys), end = keys[keys.length - 1][1];
     await new Promise((r) => lenis.scrollTo(end, { duration: S, easing: (k) => path(k) / end, onComplete: r, force: true })); if (!app.flying) return; await wait(4); land();
   })();

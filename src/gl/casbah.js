@@ -45,7 +45,7 @@ export function town({ seed = 5, rows = 9, z0 = -8, dz = 3.4, width = 26, valley
   wins.forEach(([x, y, z, s], i) => win.setMatrixAt(i, mx.compose(new THREE.Vector3(x, y - s * .9, z), q, new THREE.Vector3(s, s, s)))); win.frustumCulled = false; grp.add(win);
   const c = new THREE.Color(), lit = new THREE.Color(), off = new THREE.Color();
   const setWindows = (litCol, offCol, gain = 1) => { lit.set(litCol); off.set(offCol); wins.forEach((w, i) => { c.copy(off); if (w[4]) c.lerp(lit, .4 + w[4] * .6).multiplyScalar(w[4] ? gain : 1); win.setColorAt(i, c); }); win.instanceColor.needsUpdate = true; };
-  return { group: grp, mat, dome: dm, setWindows };
+  return { group: grp, mat, dome: dm, win, setWindows };
 }
 
 export function palm(seed = 1, h = 4.2) {
@@ -63,15 +63,15 @@ export function palm(seed = 1, h = 4.2) {
   g.userData = { trunkM, leafM, leaf: lm }; return g;
 }
 
-// The brand's cone characters: sulky at night, on fire when you win
+// The brand's cone characters: asleep or sulky at night, on fire when they are happy
 export class ConeGuy {
   constructor(coneGeo, mat, seed = 0) {
     this.group = new THREE.Group(); this.seed = seed; this.joy = 0; this.t = seed * 3;
     const ink = new THREE.MeshStandardMaterial({ color: '#2b0f08', roughness: .5 }), white = new THREE.MeshStandardMaterial({ color: '#fffaf0', roughness: .25 });
     const body = new THREE.Mesh(coneGeo, mat); body.rotation.x = Math.PI; body.scale.setScalar(.72); body.position.y = .16; body.castShadow = true; this.group.add(body);
     this.eyes = [-1, 1].map((s) => {
-      const e = new THREE.Group(); e.position.set(s * .088, .07, .2); const ball = new THREE.Mesh(new THREE.SphereGeometry(.075, 20, 16), white), pup = new THREE.Mesh(new THREE.SphereGeometry(.034, 14, 12), ink); pup.position.z = .055;
-      const lid = new THREE.Mesh(new THREE.SphereGeometry(.0795, 20, 12, 0, 6.3, 0, 1.6), mat.clone()); lid.material.vertexColors = false; lid.material.color.set('#e0851b'); e.add(ball, pup, lid); this.group.add(e); return { e, pup, lid, s };
+      const e = new THREE.Group(); e.position.set(s * .088, .07, .2); const ball = new THREE.Mesh(new THREE.SphereGeometry(.075, 20, 16), white), pup = new THREE.Mesh(new THREE.SphereGeometry(.034, 14, 12), ink); pup.scale.z = .35;
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(.0795, 20, 12, 0, 6.3, 0, 1.6), mat.clone()); lid.material.vertexColors = false; lid.material.color.set('#e0851b'); const lash = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([-.8, -.4, 0, .4, .8].map((a) => { const y = -.34 - .3 * Math.cos(a * 1.9), c = Math.sqrt(1 - y * y); return new THREE.Vector3(Math.sin(a) * c, y, Math.cos(a) * c).multiplyScalar(.081); })), 16, .0065, 6), ink); e.add(ball, pup, lid, lash); this.group.add(e); return { e, pup, lid, lash, s };
     });
     const mk = (pts, r) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), 14, r, 6), ink);
     this.sad = mk([[-.07, -.14, .27], [0, -.108, .285], [.07, -.14, .27]], .009); this.group.add(this.sad);
@@ -82,12 +82,12 @@ export class ConeGuy {
     this.flameU = { uT: { value: 0 }, uK: { value: 0 } };
     this.flame = new THREE.Mesh(new THREE.PlaneGeometry(.42, .62), flameMat(this.flameU)); this.flame.position.set(0, .82, .02); this.group.add(this.flame);
   }
-  update(dt, t, joy, gaze = null) {
+  update(dt, t, joy, gaze = null, sleep = 0) {
     this.gz = (this.gz || 0) + (THREE.MathUtils.clamp(gaze ?? Math.sin((t + this.seed) * .6) * .5, -1, 1) - (this.gz || 0)) * (1 - Math.exp(-9 * dt));
-    this.joy += (joy - this.joy) * (1 - Math.exp(-7 * dt)); const j = this.joy, T = t + this.seed * 1.7, blink = Math.max(0, 1 - Math.abs(((T * .37) % 1) - .5) * 60);
-    this.group.position.y = this.base + Math.abs(Math.sin(T * 6.2)) * .17 * j; this.group.rotation.z = Math.sin(T * 6.2) * .09 * j + Math.sin(T * .9) * .025 * (1 - j); const sq = 1 - .06 * j * Math.cos(T * 12.4); this.group.scale.set(this.s / sq, this.s * sq, this.s);
-    this.eyes.forEach(({ e, pup, lid, s }) => { lid.rotation.x = THREE.MathUtils.lerp(.42, -.95, j) + blink * 1.2; lid.rotation.z = s * .28 * (1 - j); pup.position.x = this.gz * .032; pup.position.y = -.012 + .016 * j; e.scale.setScalar(1 + .22 * j); });
-    this.sad.visible = j < .5; this.happy.visible = j >= .5; this.happy.scale.setScalar(.6 + .5 * j);
+    this.joy += (joy - this.joy) * (1 - Math.exp(-7 * dt)); const j = this.joy, T = t + this.seed * 1.7, z = sleep * Math.max(0, 1 - j * 2.5) ** 2, blink = Math.max(0, 1 - Math.abs(((T * .37) % 1) - .5) * 60) * (1 - z);
+    this.group.position.y = this.base + Math.abs(Math.sin(T * 6.2)) * .17 * j; this.group.rotation.z = Math.sin(T * 6.2) * .09 * j + Math.sin(T * .9) * .025 * (1 - j); this.group.rotation.x = z * (.13 + .03 * Math.sin(T * 1.7)); const sq = 1 - .06 * j * Math.cos(T * 12.4) + .035 * z * Math.sin(T * 1.7); this.group.scale.set(this.s / sq, this.s * sq, this.s);
+    this.eyes.forEach(({ e, pup, lid, lash, s }) => { lid.rotation.x = THREE.MathUtils.lerp(.42 + 1.1 * z, -.95, j) + blink * 1.2; lid.rotation.z = s * .28 * (1 - j) * (1 - z); const x = this.gz * .032 * (1 - z), y = -.012 + .016 * j, d = Math.sqrt(.066 ** 2 - x * x - y * y); pup.position.set(x, y, d); pup.rotation.set(-Math.atan2(y, d), Math.atan2(x, d), 0); lash.visible = z > .01; lash.scale.setScalar(.75 + .25 * Math.sqrt(z)); e.scale.setScalar(1 + .22 * j); });
+    this.sad.visible = j < .5; this.sad.scale.set(1 - .55 * z, 1 - 1.7 * z, 1); this.sad.position.y = -.2 * z; this.happy.visible = j >= .5; this.happy.scale.setScalar(.6 + .5 * j);
     this.arms.forEach(({ a, s }) => (a.rotation.z = s * (j * (2.1 + Math.sin(T * 12) * .35)))); this.flameU.uK.value = j; this.flameU.uT.value = t; this.flame.visible = j > .05;
   }
 }

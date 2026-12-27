@@ -14,7 +14,6 @@ main { position: relative; pointer-events: none; }
 main button, main a { pointer-events: auto; }
 .act { height: calc(var(--h) * 1vh); height: calc(var(--h) * 1lvh); }
 .pin { position: fixed; inset: 0; height: 100vh; height: 100svh; overflow: hidden; }
-.act[data-act="hero"] .pin { position: sticky; }
 
 h1, h2 { font: 400 var(--mid)/.98 Lalezar, sans-serif; text-wrap: balance; color: var(--yellow); }
 h1 { font-size: var(--big); }
