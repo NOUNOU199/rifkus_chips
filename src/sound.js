@@ -14,6 +14,11 @@ export class Sfx {
   crinkle(k = 1) { if (!this.ok('k', .12)) return; const t = this.c.currentTime; for (let i = 0; i < 17; i++) this.noise(t + Math.random() * .3, .01 + Math.random() * .022, 4500 + Math.random() * 6500, 3400, (.12 + Math.random() * .2) * k, 3); }
   rip() { if (!this.ok('r', .7)) return; const t = this.c.currentTime; for (let i = 0; i < 48; i++) this.noise(t + i * .011, .016, 2600 + i * 75, 1900 + i * 55, .32 + Math.random() * .25, 1.7); }
   thud(v) { if (!this.ok('t', .07)) return; const k = Math.min(1, v / 14), t = this.c.currentTime; this.tone(t, .1, 130, 62, .3 * k); this.noise(t, .055, 3200, 1500, .24 * k); }
+  squish() { if (!this.ok('q', .1)) return; const t = this.c.currentTime; this.noise(t, .16, 900, 210, .3, 2.4); this.tone(t, .13, 190, 88, .22); }
+  pop() { if (!this.ok('o', .05)) return; const t = this.c.currentTime; this.tone(t, .07, 240 + Math.random() * 160, 620, .16); this.noise(t, .05, 1500, 600, .1, 2); }
+  clink() { if (!this.ok('i', .3)) return; const t = this.c.currentTime; this.tone(t, .5, 2140, 2120, .07); this.tone(t, .36, 3410, 3390, .045); this.tone(t, .1, 210, 120, .22); }
+  scrape() { if (!this.ok('s', .6)) return; const t = this.c.currentTime; this.noise(t, .34, 1500, 4200, .14, 4); }
+  sizzle() { if (!this.ok('z', .25)) return; const t = this.c.currentTime; this.noise(t, .55, 6200, 3800, .09, .9); }
   whoosh() { if (!this.ok('h', .8)) return; this.noise(this.c.currentTime, .7, 260, 1500, .3, .7); }
   fire(on) { if (!this.c || !this.live) return; const t = this.c.currentTime; if (on) { if (this.fs) return; const s = this.c.createBufferSource(), f = this.c.createBiquadFilter(), g = this.c.createGain(); s.buffer = this.nb; s.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(180, t); f.frequency.linearRampToValueAtTime(1500, t + 8); g.gain.setValueAtTime(.001, t); g.gain.linearRampToValueAtTime(.5, t + 8); s.connect(f).connect(g).connect(this.out); s.start(); this.fs = { s, g }; } else if (this.fs) { this.fs.g.gain.cancelScheduledValues(t); this.fs.g.gain.setTargetAtTime(0, t, .12); this.fs.s.stop(t + .8); this.fs = null; } }
 }

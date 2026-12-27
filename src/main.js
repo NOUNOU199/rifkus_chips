@@ -46,7 +46,7 @@ async function boot() {
     lamp: eng.env({ sky: '#3b2a6e', floor: '#3a1820', strips: [['#ffcf86', 6, -4, 6, 4, 4, 3], ['#ff9a52', 4, 6, 2, 4, 2, 7], ['#8f7ae0', 2.5, 0, 6, -6, 12, 2]] }),
   }); await step();
   const street = new Street(app); await step(); const tunnel = new Tunnel(app); await step(); const line = new Line(app); await step(); app.chip = new HeroChip(app); await step(); const flavors = new Flavors(app); await step(); const terrace = new Terrace(app); await step();
-  Object.assign(app, { street, tunnel, line, flavors, terrace });
+  Object.assign(app, { street, tunnel, line, flavors, terrace }); flavors.prime();
 
   const map = { hero: street, tear: street, tunnel, flavors, line, terrace }, worlds = [street, tunnel, flavors, line, terrace], chip = app.chip;
   // Shaders are compiled one world at a time, in the format the composer draws to (three's
@@ -72,6 +72,7 @@ async function boot() {
   const show = (w, rgb = 1, alpha = 1) => { for (const o of live) o.group.visible = o === w; w.view.use(eng); if (w.show) w.show(); else { chip.style(0, 0); chip.setVox(0); } chip.place(eng.camera, w.unit); chip.out(rgb, alpha); };
   const retire = (w) => { w.leave?.(); w.group.visible = false; live.delete(w); };
   const admit = (w) => { live.add(w); if (!w.group.parent) eng.scene.add(w.group); w.group.visible = true; w.enter?.(); };
+  const f0 = (n) => (FLAVORS[n].id === 'poulet' ? .1 : 0); // the ring has to land on the spit before the words come up
   const frame = (now) => {
     if (!app.manual) requestAnimationFrame(frame); const dt = app.manual ? app.manual : Math.max(0, Math.min(.05, (now - last) / 1000)); last = now; T += dt; if (!app.manual) { lenis.raf(now); if (app.warm) eng.adapt(dt); }
     const y = app.forceY ?? window.scrollY; app.vel = damp(app.vel, app.manual ? 0 : lenis.velocity || 0, 6, dt); app.mouse.x = damp(app.mouse.x, app.to.x, 4, dt); app.mouse.y = damp(app.mouse.y, app.to.y, 4, dt);
@@ -96,7 +97,7 @@ async function boot() {
     for (const k of acts) for (const b of k.beats) b.b.classList.toggle('on', k === a && p >= b.a && p < b.z);
     // Each flavour's words belong to its page: they come up with it and leave with it
     const r = a.id === 'flavors' ? flavors.r : a.id === 'tunnel' ? (p - 1) * flavors.ratio : a.id === 'line' ? 8 + p * 4 : -9;
-    fl.forEach((e, n) => { const l = r - n, v = l > -.12 && l < .9; if (!v && !e.vis) return; e.vis = v; const s = e.style; s.visibility = v ? 'visible' : 'hidden'; s.opacity = (sseg(l, -.04, .16) * (1 - sseg(l, .6, .76))).toFixed(3); s.transform = calm ? 'none' : `translateY(${((1 - sseg(l, -.1, .22)) * 20 - sseg(l, .56, .86) * 34).toFixed(2)}vh)`; e.classList.toggle('on', l > .06 && l < .7); });
+    fl.forEach((e, n) => { const l = r - n, v = l > -.12 && l < .9; if (!v && !e.vis) return; e.vis = v; const s = e.style; s.visibility = v ? 'visible' : 'hidden'; const w = f0(n); s.opacity = (sseg(l, w - .04, w + .16) * (1 - sseg(l, .6, .76))).toFixed(3); s.transform = calm ? 'none' : `translateY(${((1 - sseg(l, w - .1, w + .22)) * 20 - sseg(l, .56, .86) * 34).toFixed(2)}vh)`; e.classList.toggle('on', l > .06 && l < .7); });
     cr = damp(cr, clamp(app.vel * -.7, -38, 38), 6, dt); cord.style.setProperty('--p', y / app.max); cord.style.setProperty('--r', `${cr + Math.sin(T * 1.6) * 5}deg`); cord.style.setProperty('--c', a.id === 'flavors' ? FLAVORS[flavors.i].main : '#d8201a');
     eng.render(T);
   };

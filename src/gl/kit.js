@@ -34,3 +34,6 @@ export function toon(geo, w = .03) {
 }
 // Ink rings drawn around things that lie on a comic object: [x, y, z, radius, line width]
 export function inked(g, rings) { const m = new THREE.MeshBasicMaterial({ color: '#0a1036', fog: false }); for (const [x, y, z, r, w] of rings) { const t = new THREE.Mesh(new THREE.TorusGeometry(r, w, 8, 44), m); t.position.set(x, y, z); g.add(t); } return g; }
+// Rounded, glossy things have normals that point past the edge; without this they flash grey there
+export const FACE = 'vec3 vd=normalize(vViewPosition); normal=normalize(normal+vd*max(0.,.12-dot(normal,vd))); clearcoatNormal=normalize(clearcoatNormal+vd*max(0.,.12-dot(clearcoatNormal,vd)));';
+export const faced = (mat) => { mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>\n { ${FACE} }`); }; mat.customProgramCacheKey = () => 'faced'; return mat; };

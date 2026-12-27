@@ -5,7 +5,8 @@
 // starting from the underside, the way the chip falls.
 import * as THREE from 'three';
 import { fbm } from './chips.js';
-import { clamp, damp, rng, smooth } from '../util.js';
+import { FACE } from './kit.js';
+import { clamp, damp, lerp, rng, smooth } from '../util.js';
 
 // Random values in a small repeating volume: one lookup replaces eight hashes per noise call
 const noise = (() => { const r = rng(77), t = new THREE.Data3DTexture(Uint8Array.from({ length: 32768 }, () => r() * 256), 32, 32, 32); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t; })();
@@ -37,6 +38,7 @@ function surface(k, u, v) { // -> x, y, z, tone (browning), hole (>0 is cut out)
 }
 const BUMP = { potato: .034, oval: .034, curly: .034, ring: .055, hoop: .05, cone: .026, corn: .014, leaf: .012 };
 export const SHAPES = Object.keys(BUMP);
+const EN = 56, EDGE = SHAPES.map((k) => Array.from({ length: EN }, (_, i) => surface(k, i / EN, 0).slice(0, 3))); // the outer edge of every shape
 
 function bake() { // two layers per shape: position + tone, normal + hole
   const n = NU * NV, idx = [], at = (i, j) => ((j + NV) % NV) * NU + ((i + NU) % NU), grid = new Float32Array(n * 3), data = new Float32Array(n * 8 * SHAPES.length);
@@ -56,24 +58,30 @@ function bake() { // two layers per shape: position + tone, normal + hole
 }
 
 // uM: shape before, shape after, progress. Progress climbs the chip from its underside (uUp is "up" on screen)
-const MORPH = `uniform highp sampler2DArray tS; uniform vec3 uM,uUp; uniform float uMelt,uStr,uTm;
+const MORPH = `uniform highp sampler2DArray tS; uniform vec3 uM; uniform float uMelt,uStr,uTm;
   vec4 sh(ivec2 g,float s,int n){ return texelFetch(tS,ivec3((g.x+${NU})%${NU},(g.y+${NV})%${NV},int(s+.5)*2+n),0); }
   vec3 dough(ivec2 g){ float a=float(g.x)/${NU}.*6.2831853,f=float((g.y+${NV})%${NV})/${NV}.,r=abs(cos(3.14159265*f)); vec3 n=vec3(cos(a)*r,sin(a)*r,(f<=.5?1.:-1.)*sqrt(max(0.,1.-r*r))); return n*vec3(.5,.47,.34)*(1.+.045*sin(n.x*5.+uTm*2.)+.045*sin(n.y*6.-uTm*1.6+n.z*3.)); }
   vec3 cp(ivec2 g,out float e,out float m){ vec3 A=sh(g,uM.x,0).xyz,p=A; e=m=0.;
     if(uM.z>0.){ vec3 B=sh(g,uM.y,0).xyz; e=clamp(uM.z*2.-clamp(dot(mix(A,B,.5),uUp)*.8+.5,0.,1.),0.,1.); e=e*e*e*(e*(e*6.-15.)+10.); m=4.*e*(1.-e); m=m*m*(3.-2.*m); p=mix(mix(A,B,e),dough(g),m*uMelt); }
     float s=uStr*(.3+.7*m); return p*(1.-.42*s)+uUp*dot(p,uUp)*1.42*s; }`;
+// Melted cheese on the chip. uGo: how far it has crept over the edges, how high it has drawn back up. uVw: "towards the camera"
+const COAT = `uniform vec2 uGo; uniform vec3 uUp,uVw;
+  float coat(vec3 p,float w){ if(uGo.x<=0.) return 0.; float y=dot(p,uUp),x=dot(p,cross(uUp,uVw)),r=length(vec2(x,y))/.56,wv=.5*sin(x*11.+y*4.)+.3*sin(y*17.-x*6.+1.)+.2*sin(x*27.+2.);
+    float on=uGo.x*1.5-.12-(1.-r)-wv*.13, dr=pow(.5+.5*sin(x*15.+1.2*sin(x*4.+.6)),3.)*(.1+.13*fract(sin(floor((x*15.+1.2*sin(x*4.+.6)+1.5708)/6.28318)*91.7)*43.7)), up=y-uGo.y+dr+.03*sin(x*9.);
+    return smoothstep(-w,w,on)*smoothstep(-w,w,up); }`;
 const MESHV = `varying float vTone,vHole,vE,vM; varying vec3 vO; uniform float uInf; vec3 cP,cN;
   void chip(){ ivec2 g=ivec2(position.xy+.5); cP=cp(g,vE,vM); vO=cP; vec4 a=sh(g,uM.x,1); cN=a.xyz; vHole=a.w; vTone=sh(g,uM.x,0).w; float e,m;
-    if(uM.z>0.){ vec4 b=sh(g,uM.y,1); vTone=mix(vTone,sh(g,uM.y,0).w,vE); vHole=mix(vHole,b.w,vE); cN=normalize(mix(cN,b.xyz,vE)+1e-5); vec3 f=cross(cp(g+ivec2(2,0),e,m)-cP,cp(g+ivec2(0,1),e,m)-cP); float l=length(f); if(l>1e-8) cN=normalize(mix(cN,f/l,smoothstep(0.,.2,vE)*smoothstep(1.,.8,vE))+1e-5); } }`;
+    if(uM.z>0.){ vec4 b=sh(g,uM.y,1); vTone=mix(vTone,sh(g,uM.y,0).w,vE); vHole=mix(vHole,b.w,vE); cN=normalize(mix(cN,b.xyz,vE)+1e-5); vec3 f=cross(cp(g+ivec2(2,0),e,m)-cP,cp(g+ivec2(0,1),e,m)-cP); float l=length(f); if(l>1e-8) cN=normalize(mix(cN,f/l,smoothstep(0.,.2,vE)*smoothstep(1.,.8,vE))+1e-5); } if(uGo.x>0.) cP+=cN*.026*coat(cP,.05); }`;
 const OUT = 'gl_FragColor=vec4(gl_FragColor.rgb*uO.x,uO.y);'; // lets the compositor tell the chip from its surroundings
 function patch(mat, u, kind) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${MORPH}\n${MESHV}`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${COAT}\n${MORPH}\n${MESHV}`);
     s.vertexShader = kind ? s.vertexShader.replace('#include <begin_vertex>', `chip(); vec3 transformed=cP${kind === 'hull' ? '+cN*uInf' : ''};`)
       : s.vertexShader.replace('#include <beginnormal_vertex>', 'chip(); vec3 objectNormal=cN;').replace('#include <begin_vertex>', 'vec3 transformed=cP;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying float vTone,vHole,vE,vM; varying vec3 vO; uniform vec3 uPA[4],uPB[4]; uniform vec4 uAm; uniform float uToon,uHot,uTm; uniform vec2 uO;
+      ${kind ? '' : COAT}
       uniform highp sampler3D tN; float cn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return texture(tN,(i+f+.5)/32.).r; }`)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if(vHole>0.) discard;');
     if (kind === 'depth') return;
@@ -82,9 +90,12 @@ function patch(mat, u, kind) {
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', `
       vec3 uBase=mix(uPA[0],uPB[0],vE),uEdge=mix(uPA[1],uPB[1],vE),uPow=mix(uPA[2],uPB[2],vE); float soft=1.-vM;
       float n1=cn(vO*7.+3.), n2=cn(vO*21.), n3=cn(vO*52.); vec3 cc=mix(uBase,uEdge,clamp(vTone*.8+(n1-.45)*.75,0.,1.)); cc=mix(cc,uEdge*.72,smoothstep(.66,.8,n1*.55+n2*.45)*.55*soft);
-      cc=mix(cc,uPow,mix(uAm.x,uAm.z,vE)*smoothstep(.36,.72,n1*.45+n2*.35+n3*.2)); float sp=smoothstep(.8,.86,cn(vO*61.+7.))*smoothstep(.45,.7,cn(vO*9.+2.)); cc=mix(cc,mix(uPA[3],uPB[3],vE),sp*mix(uAm.y,uAm.w,vE)*soft); cc=mix(cc,mix(uBase,uPow,.18),vM*.72); diffuseColor.rgb=cc;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(roughnessFactor,.24,vM*.85);')
-      .replace('#include <normal_fragment_maps>', `{ float b=cn(vO*30.)*.6+cn(vO*70.)*.4; vec3 dpx=dFdx(-vViewPosition),dpy=dFdy(-vViewPosition); vec3 r1=cross(dpy,normal),r2=cross(normal,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*(dFdx(b)*r1+dFdy(b)*r2); normal=normalize(abs(dt)*normal-.017*gr*(1.-uToon)*(1.-vM*.9)); }`)
+      cc=mix(cc,uPow,mix(uAm.x,uAm.z,vE)*smoothstep(.36,.72,n1*.45+n2*.35+n3*.2)); float sp=smoothstep(.8,.86,cn(vO*61.+7.))*smoothstep(.45,.7,cn(vO*9.+2.)); cc=mix(cc,mix(uPA[3],uPB[3],vE),sp*mix(uAm.y,uAm.w,vE)*soft); cc=mix(cc,mix(uBase,uPow,.18),vM*.72); float gm=coat(vO,.02); diffuseColor.rgb=mix(cc*(1.-.45*coat(vO,.09)*(1.-gm)),vec3(1.,.445,.0116),gm);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor=mix(mix(roughnessFactor,.24,vM*.85),.2,gm);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance+=vec3(.74,.14,0.)*.16*gm;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.clearcoat=mix(material.clearcoat,1.,gm); material.clearcoatRoughness=mix(material.clearcoatRoughness,.12,gm);')
+      .replace('#include <normal_fragment_maps>', `{ float b=(cn(vO*30.)*.6+cn(vO*70.)*.4)*(1.-gm)+coat(vO,.055)*1.9+gm*cn(vO*5.)*1.6; vec3 dpx=dFdx(-vViewPosition),dpy=dFdy(-vViewPosition); vec3 r1=cross(dpy,normal),r2=cross(normal,dpx); float dt=dot(dpx,r1); vec3 gr=sign(dt)*(dFdx(b)*r1+dFdy(b)*r2); normal=normalize(abs(dt)*normal-.017*gr*(1.-uToon)*(1.-vM*.9)); }`)
+      .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>\n if(gm>0.){ ${FACE} }`)
       .replace('#include <opaque_fragment>', `
       if(uToon>0.){ float l=dot(outgoingLight,vec3(.33))/max(.02,dot(diffuseColor.rgb,vec3(.33))); float bd=l<.42?.42:(l<.95?.82:1.15); vec3 fl=mix(uBase,uEdge,step(.55,clamp(vTone*.9+(n1-.5)*.6,0.,1.))); fl=mix(fl,uPow,step(.62,n1*.6+n2*.4)*.6); outgoingLight=mix(outgoingLight,fl*bd,uToon); }
       if(uHot>0.){ float fr=pow(1.-abs(dot(normal,normalize(vViewPosition))),1.6); float fl=.6+.4*sin(uTm*7.+vO.x*9.+n1*8.); outgoingLight+=vec3(1.9,.34,.03)*uHot*(fr*1.1+smoothstep(.5,.95,vTone+n1*.4)*.7)*fl; }
@@ -97,7 +108,7 @@ const CELL = .062;
 function patchVox(mat, u, depth) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${MORPH}\nattribute vec2 aV; uniform float uV; varying float vH; float hc(vec3 p){ return fract(sin(dot(p,vec3(12.7,31.1,74.7)))*4375.85); }`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${COAT}\n${MORPH}\nattribute vec2 aV; uniform float uV; varying float vH; float hc(vec3 p){ return fract(sin(dot(p,vec3(12.7,31.1,74.7)))*4375.85); }`)
       .replace('#include <begin_vertex>', `float e,m; vec3 q=cp(ivec2(aV+.5),e,m),c=floor(q/${CELL}+.5); vH=hc(c); q=mix(c*${CELL},q,m); float k=clamp(uV*2.-vH,0.,1.); vec3 transformed=position*k*k*(3.-2.*k)+q;`);
     if (depth) return; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; uniform vec2 uO;').replace('#include <color_fragment>', 'diffuseColor.rgb=mix(vec3(1.,.37,.045),vec3(.76,.1,.006),vH);').replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${OUT}`);
   };
@@ -116,7 +127,7 @@ export class HeroChip {
   constructor(app) {
     this.app = app; const { g, tex } = bake(), cols = () => ({ value: [0, 0, 0, 0].map(() => new THREE.Color()) });
     this.pal = Object.fromEntries(Object.entries(PAL).map(([k, v]) => [k, v.map((c) => (typeof c === 'string' ? new THREE.Color(c) : c))]));
-    this.u = { tS: { value: tex }, tN: { value: noise }, uM: { value: new THREE.Vector3(5, 5, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uMelt: { value: .62 }, uStr: { value: 0 }, uTm: { value: 0 }, uInf: { value: .022 }, uPA: cols(), uPB: cols(), uAm: { value: new THREE.Vector4() }, uToon: { value: 0 }, uHot: { value: 0 }, uO: { value: new THREE.Vector2(1, 1) }, uV: { value: 0 } };
+    this.u = { tS: { value: tex }, tN: { value: noise }, uM: { value: new THREE.Vector3(5, 5, 0) }, uUp: { value: new THREE.Vector3(0, 1, 0) }, uVw: { value: new THREE.Vector3(0, 0, 1) }, uGo: { value: new THREE.Vector2(0, -1) }, uMelt: { value: .62 }, uStr: { value: 0 }, uTm: { value: 0 }, uInf: { value: .022 }, uPA: cols(), uPB: cols(), uAm: { value: new THREE.Vector4() }, uToon: { value: 0 }, uHot: { value: 0 }, uO: { value: new THREE.Vector2(1, 1) }, uV: { value: 0 } };
     const mat = patch(new THREE.MeshPhysicalMaterial({ roughness: .58, side: THREE.DoubleSide, clearcoat: .22, clearcoatRoughness: .5, envMapIntensity: .8 }), this.u);
     this.group = new THREE.Group(); this.mesh = new THREE.Mesh(g, mat); this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.customDepthMaterial = patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), this.u, 'depth');
     this.hull = new THREE.Mesh(g, patch(new THREE.MeshBasicMaterial({ color: '#0a1036', side: THREE.BackSide, fog: false }), this.u, 'hull')); this.hull.frustumCulled = false; this.hull.visible = false; this.group.add(this.mesh, this.hull); this.group.visible = false;
@@ -126,21 +137,31 @@ export class HeroChip {
     this.crumbs = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: .8, flatShading: true }), 40); this.crumbs.frustumCulled = false; this.cr = Array.from({ length: 40 }, () => ({ l: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 0, a: new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize() })); this.ci = 0;
     this.s = { x: 0, y: 0, d: 5, h: .4 }; this.v = { x: 0, y: 0, d: 0, h: 0 }; this.spin = 0; this.q = POSE.corn.clone(); this.rel = new THREE.Quaternion(); this.tilt = 0; this.tm = new THREE.Matrix4(); this.a = new THREE.Vector3(); this.qa = new THREE.Quaternion(); this.qb = new THREE.Quaternion(); this.e = new THREE.Euler(); this.sc = new THREE.Vector3();
   }
-  // goal: x, y in screen units (-1..1), d distance, h share of the viewport height; a/b/k shapes; fa/fb flavours
+  // goal: x, y in screen units (-1..1), d distance, h share of the viewport height; a/b/k shapes; fa/fb flavours.
+  // zeta: under 1 it swings like something elastic. lock: 1 keeps it exactly on its track. quat/lockQ: the same for its attitude
   update(goal, dt, t) {
     const { app, u, s, v } = this, cam = app.eng.camera; if (!goal) { this.group.visible = this.crumbs.visible = false; this.fresh = true; return; }
     this.group.visible = this.crumbs.visible = true; if (this.fresh) { this.fresh = false; for (const k in s) { s[k] = goal[k]; v[k] = 0; } }
-    const K = goal.stiff ?? 90, D = 2 * Math.sqrt(K), n = Math.max(1, Math.ceil(dt / .009)), h = dt / n; for (let i = 0; i < n; i++) for (const k in s) { v[k] += ((goal[k] - s[k]) * K - v[k] * D) * h; s[k] += v[k] * h; }
+    const K = goal.stiff ?? 90, D = 2 * Math.sqrt(K) * (goal.zeta ?? 1), n = Math.max(1, Math.ceil(dt / .009)), h = dt / n; for (let i = 0; i < n; i++) for (const k in s) { v[k] += ((goal[k] - s[k]) * K - v[k] * D) * h; s[k] += v[k] * h; }
+    const lock = goal.lock || 0, g0 = (this.g0 ||= {}); for (const k in s) { if (lock) { s[k] = lerp(s[k], goal[k], lock); v[k] = lerp(v[k], clamp((goal[k] - (g0[k] ?? goal[k])) / Math.max(dt, .001), -9, 9), lock); } g0[k] = goal[k]; }
+    u.uMelt.value = damp(u.uMelt.value, goal.melt ?? .62, 8, dt); u.uGo.value.set(goal.goo?.cover ?? 0, goal.goo?.low ?? -1);
     const a = goal.a, b = goal.b ?? a, k = a === b && goal.fa === (goal.fb ?? goal.fa) ? 0 : clamp(goal.k ?? 0), ease = smooth(k); u.uM.value.set(SHAPES.indexOf(a), SHAPES.indexOf(b), k); u.uTm.value = t; const mid = Math.sin(Math.PI * ease);
     const A = this.pal[goal.fa], B = this.pal[goal.fb || goal.fa]; for (let i = 0; i < 4; i++) { u.uPA.value[i].copy(A[i]); u.uPB.value[i].copy(B[i]); } u.uAm.value.set(A[4], A[5], B[4], B[5]); u.uStr.value = damp(u.uStr.value, clamp(Math.abs(v.y) * .1, 0, .3), 7, dt);
     this.spin += dt * (.32 + Math.abs(app.vel) * .03) * (goal.spin ?? 1) + app.vel * dt * .03; this.tilt = damp(this.tilt, clamp(app.vel * .014, -.5, .5), 4, dt);
     this.qa.copy(POSE[a]).slerp(POSE[b], ease); if (goal.pose) this.qa.slerp(goal.pose, goal.poseK ?? 1); this.q.slerp(this.qa, 1 - Math.exp(-9 * dt));
-    this.rel.setFromEuler(this.e.set(-this.tilt + v.y * -.12 + app.mouse.y * -.25 + Math.sin(t * .9) * .1, v.x * .3 + app.mouse.x * .4 + Math.sin(t * .7) * .14 + mid * .9, v.x * -.2)).multiply(this.q).multiply(this.qa.setFromAxisAngle(Z, this.spin + (goal.roll || 0)));
-    u.uUp.value.copy(UP).applyQuaternion(this.qb.copy(this.rel).invert()); this.place(cam);
+    this.rel.setFromEuler(this.e.set(-this.tilt + v.y * -.12 + app.mouse.y * -.25 + Math.sin(t * .9) * .1, v.x * .3 + app.mouse.x * .4 + Math.sin(t * .7) * .14 + mid * (goal.flip ?? .9), v.x * -.2)).multiply(this.q).multiply(this.qa.setFromAxisAngle(Z, this.spin + (goal.roll || 0)));
+    if (goal.lockQ) this.rel.slerp(this.qb.copy(cam.quaternion).invert().multiply(goal.quat), goal.lockQ);
+    u.uUp.value.copy(UP).applyQuaternion(this.qb.copy(this.rel).invert()); u.uVw.value.copy(Z).applyQuaternion(this.qb); this.place(cam);
     if (Math.abs(app.vel) > 14 && Math.random() < dt * 14) this.shed(1); this.fly(dt, A[1]); this.setVox(goal.vox ?? 0);
   }
   // Same spot on screen for any camera, so two worlds can show it at once. m: size of this world's unit
   place(cam, m = 1) { const { s } = this, d = s.d * m, T = Math.tan(cam.fov * Math.PI / 360) * d; cam.updateMatrixWorld(); this.group.position.set(s.x * T * cam.aspect, s.y * T, -d).applyMatrix4(cam.matrixWorld); this.group.scale.setScalar(s.h * 2 * T / 1.15); this.group.quaternion.copy(cam.quaternion).multiply(this.rel); this.group.updateMatrixWorld(true); }
+  // The chip's edge as it is right now, seen from the front: rim(angle) gives a point on it, from the centre, in world units
+  trace() {
+    const { x: ia, y: ib, z: k } = this.u.uM.value, S = this.group.scale.x, R = (this.edge ||= Array.from({ length: EN }, () => ({ p: new THREE.Vector3(), a: 0 }))); let e = clamp(k * 2 - .5); e = e * e * e * (e * (e * 6 - 15) + 10); let m = 4 * e * (1 - e); m = m * m * (3 - 2 * m) * this.u.uMelt.value;
+    R.forEach((r, i) => { const A = EDGE[ia][i], B = EDGE[ib][i], g = i / EN * TAU; r.p.set(lerp(lerp(A[0], B[0], e), Math.cos(g) * .5, m), lerp(lerp(A[1], B[1], e), Math.sin(g) * .47, m), lerp(A[2], B[2], e) * (1 - m)).applyQuaternion(this.group.quaternion).multiplyScalar(S); r.a = Math.atan2(r.p.y, r.p.x); });
+  }
+  rim(a, out) { let best = 9, hit = this.edge[0]; const wrap = (x) => x - TAU * Math.round(x / TAU); for (let i = 0; i < EN; i++) { const p = this.edge[i], q = this.edge[(i + 1) % EN], d0 = wrap(p.a - a), d1 = wrap(q.a - a); if (d0 * d1 <= 0 && Math.abs(d0 - d1) < 2) return out.copy(p.p).lerp(q.p, d0 === d1 ? 0 : d0 / (d0 - d1)); if (Math.abs(d0) < best) { best = Math.abs(d0); hit = p; } } return out.copy(hit.p); }
   setVox(v) { this.u.uV.value = v; this.mesh.visible = v < .995; this.vox.visible = v > .005; this.hull.visible = this.u.uToon.value > .5 && this.mesh.visible; }
   style(toon, hot) { this.u.uToon.value = toon; this.u.uHot.value = hot; this.hull.visible = toon > .5 && this.mesh.visible; }
   out(k, a) { this.u.uO.value.set(k, a); }

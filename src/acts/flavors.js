@@ -10,9 +10,11 @@ import { makeBag } from '../gl/bag.js';
 import { fbm } from '../gl/chips.js';
 import { flameMat } from '../gl/casbah.js';
 import { canvasTex, clayNormal } from '../gl/textures.js';
-import { backdrop, colU, surface, Drift, toon, inked, edible } from '../gl/kit.js';
+import { backdrop, colU, surface, Drift, toon, inked, edible, faced } from '../gl/kit.js';
 import { food, spill, PEP, OLI } from '../gl/sculpt.js';
 import { SEAM } from '../gl/engine.js';
+import { Catch, Strings, cover } from '../gl/strings.js';
+import { Ride, ROD, RING, hoopR } from '../gl/spit.js';
 import { TOP, END } from './tunnel.js';
 
 const V = (...a) => new THREE.Vector3(...a), phys = (o) => new THREE.MeshPhysicalMaterial(o), std = (o) => new THREE.MeshStandardMaterial(o);
@@ -26,7 +28,8 @@ class World {
   }
   place(l, t) { // the pack turns to face you as its page comes up
     let e = sseg(l, -.3, .12); const { eng, mouse, vel } = this.app, pt = eng.portrait, i = FLAVORS.indexOf(this.f), s = pt ? 1.3 : 1.78, x = pt ? -.32 : -1.32 * Math.min(1.12, eng.aspect);
-    if (!i) e = sseg(l, -1.1, .1); this.holder.position.set(x, lerp(-.9, pt ? .86 : .12, e) + Math.sin(t * 1.1 + i) * .04, -.45); this.holder.scale.setScalar(s); this.holder.rotation.set(mouse.y * -.08, (1 - e) * 1.05 + (pt ? .2 : .3) + mouse.x * .22 + Math.sin(t * .6 + i) * .06, (i % 2 ? -.07 : .09) + clamp(vel * -.003, -.1, .1)); this.bag.u.uTime.value = t;
+    if (!i) e = sseg(l, -1.1, .1); const z = this.front ?? -.45, m = (7 - z) / 7.45; this.holder.position.set(x * m, (lerp(-.9, pt ? .86 : .12, e) + Math.sin(t * 1.1 + i) * .04) * m, z); this.holder.scale.setScalar(s * m); // same size on screen however close it stands
+    this.holder.rotation.set(mouse.y * -.08, (1 - e) * 1.05 + (pt ? .2 : .3) + mouse.x * .22 + Math.sin(t * .6 + i) * .06, (i % 2 ? -.07 : .09) + clamp(vel * -.003, -.1, .1)); this.bag.u.uTime.value = t;
   }
   build() {} step() {}
 }
@@ -34,19 +37,19 @@ class World {
 /* 1. Three cheese: molten goo */
 const FLOOR = { envMapIntensity: .5, specularIntensity: .3, clearcoat: .3, roughness: .3 };
 const POOL = 'vec3 W(vec2 q){ float x=(q.x-.5)*18., z=mix(4.,-8.,q.y)+max(0.,.06-q.y)*900.; float d=distance(vec2(x,z),uP.xz); float y=uY+.05*sin(x*1.2+uTime)+.035*sin(z*1.3+uTime*1.1+x*.6)+.07*sin(d*4.6-uTime*3.4)*exp(-d*.7); for(int i=0;i<7;i++){ float f=float(i); float T=uTime*.32+H(f); float k=fract(T); vec2 c=vec2(H(f+floor(T))*11.-5.5,H(f*3.+floor(T))*5.-3.5); float g=length(vec2(x,z)-c); float gg=clamp(1.-g*g*1.7,0.,1.); y+=.2*sin(k*3.14159)*gg*gg; } return vec3(x,y,z); }';
-export const cheeseGoo = () => phys({ color: '#ffb21c', roughness: .2, clearcoat: 1, clearcoatRoughness: .12, emissive: '#e06a00', emissiveIntensity: .16 });
+const cheeseGoo = () => phys({ color: '#ffb21c', roughness: .2, clearcoat: 1, clearcoatRoughness: .12, emissive: '#e06a00', emissiveIntensity: .16 });
 class Cheese extends World {
-  build() {
+  build(app) {
     const goo = cheeseGoo, g = this.group; this.T = { value: 0 }; this.G = { value: 0 }; this.P = { value: V() };
     g.add((this.bg = backdrop(colU({ a: '#ffd65a', b: '#ff9410' }), 'float r=length(p-vec2(-.35,.05)); c=mix(a,b,smoothstep(.1,1.7,r)); c*=1.+.05*smoothstep(-.02,.02,sin(atan(p.y-.05,p.x+.35)*14.+uT*.1));')));
-    g.add(surface(goo(), { uTime: this.T, uG: this.G }, 'vec3 W(vec2 q){ float x=(q.x-.5)*13.,v0=1.-q.y,v=max(0.,(v0-.1)/.9); float L=.72+.2*sin(x*1.1+1.)+.08*sin(x*3.1),tip=0.; for(int i=0;i<11;i++){ float f=float(i); float xi=-6.+f*1.2+.45*sin(f*7.3); float g=exp(-pow((x-xi)/(.17+.09*H(f)),2.)); L+=g*(.35+1.25*H(f+3.))*uG*(.86+.14*sin(uTime*.7+f)); tip+=g; } float z=-2.1+.34*sqrt(max(0.,1.-pow(v,9.)))+tip*.17*smoothstep(.5,.88,v)*(1.-smoothstep(.93,1.,v)); return vec3(x,2.85-v*L+max(0.,.1-v0)*60.,z); }', 340, 66));
+    g.add(surface(goo(), { uTime: this.T, uG: this.G }, 'vec3 W(vec2 q){ float x=(q.x-.5)*13.*(1.+4.*pow(abs(q.x-.5)*2.,8.)),v0=1.-q.y,v=max(0.,(v0-.1)/.9); float L=.72+.2*sin(x*1.1+1.)+.08*sin(x*3.1),tip=0.; for(int i=0;i<11;i++){ float f=float(i); float xi=-6.+f*1.2+.45*sin(f*7.3); float g=exp(-pow((x-xi)/(.17+.09*H(f)),2.)); L+=g*(.35+1.25*H(f+3.))*uG*(.86+.14*sin(uTime*.7+f)); tip+=g; } float z=-2.1+.34*sqrt(max(0.,1.-pow(v,9.)))+tip*.17*smoothstep(.5,.88,v)*(1.-smoothstep(.93,1.,v)); return vec3(x,2.85-v*L+max(0.,.1-v0)*60.,z); }', 340, 66));
     const fl = goo(); fl.color.set('#f59200'); Object.assign(fl, FLOOR); fl.emissiveIntensity = .1; g.add(surface(fl, { uTime: this.T, uP: this.P, uY: { value: -1.95 } }, POOL, 220, 130));
-    this.str = [-.16, .05, .2].map((o, i) => { const u = { uA: { value: V() }, uB: { value: V() }, uR: { value: .03 }, uS: { value: o } }, m = surface(goo(), u, 'vec3 W(vec2 q){ float a=q.x*6.28318,s=q.y*mix(q.y,1.,.3); vec3 c=mix(uA,uB,s); c.x+=sin(s*3.14159)*uS; float e=max(0.,1.-s/.085); float r=(uR+.085*exp(-s*8.)+.17*exp(-(1.-s)*6.))*sqrt(max(0.,1.-e*e)); return c+vec3(cos(a),0.,-sin(a))*r; }', 28, 72); g.add(m); return { u, o, i, m }; });
+    // Strings hang from the curtain to the pool. They catch the chip as it comes out of the bag; the last three let go when it leaves
+    this.str = new Strings(g, faced(goo()), [[-.42, 1.15, .1, -.4, -.85, -.13, .52], [-.27, .5, -.1, -.15, -.52, -.21, -.02], [-.13, .85, 0, -.36, -.1, -.17, .03], [.04, 1.5, .06, .12, -.22, -.09, .56], [.17, .45, -.12, .02, .5, -.2, 0], [.29, .8, -.05, .55, .28, -.15, -.04], [.43, 1.05, .08, .5, .95, -.11, .5]].map(([dx, w, dz, up, dn, low, high]) => ({ dx, w, dz, up, dn, low, high })), (snap) => (snap ? app.sfx.pop() : app.sfx.squish()));
     this.dr = new Drift(g, serve(['emmental', 'edam', 'camembert', 'emmental', 'edam'], edible(.4, .35, { emissive: '#c46a00', emissiveIntensity: .06 })), [[-3.35, -.75, -.9, .78, 1.2, [.5, -.5, .12]], [.75, 1.2, -1.5, .8, 1.6, [.55, 3.5, -.2]], [1.85, -1.4, -.2, .85, 1.7, [.75, .9, .1]], [3.45, 1.15, -2.2, .95, 1.1, [.45, -.9, .1]], [-1.75, -1.5, .7, .62, 1.9, [.6, 3.0, .15]]], 3);
   }
   step(l, dt, t, c) {
-    this.T.value = t; this.G.value = lerp(.25, 1.1, sseg(l, -.2, .8)); this.P.value.copy(c.group.position); this.dr.update(l, t); const S = c.group.scale.x, snap = sseg(l, .44, .6), pt = this.app.eng.portrait;
-    this.str.forEach(({ u, o, m }, i) => { u.uA.value.copy(c.group.position).add(this.tmp ||= V()).setX(c.group.position.x + (pt ? .06 + o * .9 : o * 1.6) * S).setY(c.group.position.y + [.2, .04, .27][i] * S).setZ(c.group.position.z + .17 * S); u.uB.value.set(c.group.position.x + (pt ? .3 + o * 1.4 : o * 3.2), 2.5, pt ? -.2 : -1.6); u.uR.value = lerp(.045, -.05, snap) + .008 * Math.sin(t * 2 + i); u.uS.value = o * .4 + Math.sin(t * 1.4 + i) * .05; u.uR.value *= sseg(l, -.3, .02); m.visible = l > -.3 && snap < .98; });
+    this.T.value = t; this.G.value = lerp(.25, 1.1, sseg(l, -.2, .8)); this.P.value.copy(c.group.position); this.dr.update(l, t); const F = this.app.flavors.flight(); if (F !== this.F) { this.F = F; this.str.hang(F.point, F.S1, ...(this.app.eng.portrait ? [.5, .5] : [])); /* on a phone they pass beside the pack, not through it */ } this.str.step(dt, t, l, c, F.hit);
   }
 }
 
@@ -116,16 +119,36 @@ class Rotisserie extends World {
   build(app) {
     const g = this.group, { lib } = app; g.add((this.bg = backdrop(colU({ a: '#8a3a14', b: '#1a0906' }), 'float r=length((p-vec2(-.2,-.9))*vec2(.7,1.)); c=mix(a,b,smoothstep(0.,1.55,r)); c*=.92+.08*sin(uT*3.1+p.x*2.);')));
     this.coil = new THREE.MeshBasicMaterial({ toneMapped: false }); const cg = new THREE.CapsuleGeometry(.045, 9, 6, 12); cg.rotateZ(Math.PI / 2); this.cb = [];[-1.5, -.86, -.22, .42, 1.06, 1.7].forEach((y) => { const m = new THREE.Mesh(cg, this.coil.clone()); m.position.set(0, y, -3.4); g.add(m); this.cb.push(m); }); const cage = new THREE.InstancedMesh(new THREE.CylinderGeometry(.018, .018, 4.6, 8), std({ color: '#8d9099', metalness: 1, roughness: .3 }), 15), mx = new THREE.Matrix4(); for (let i = 0; i < 15; i++) cage.setMatrixAt(i, mx.makeTranslation(-4.6 + i * .66, 0, -3.1)); g.add(cage);
-    this.spit = new THREE.Group(); g.add(this.spit); const chrome = std({ color: '#e9ecf2', metalness: 1, roughness: .14, envMapIntensity: 2.2 }), rod = new THREE.Mesh(new THREE.CylinderGeometry(.045, .045, 8, 20).translate(0, 4 - .66, 0), chrome), tip = new THREE.Mesh(new THREE.ConeGeometry(.045, .3, 20).rotateZ(-Math.PI / 2), chrome); rod.rotation.z = Math.PI / 2; tip.position.x = .81; rod.castShadow = true; this.spit.add(rod, tip);
-    const rm = lib.mat.clone(); rm.color.set('#e6ad72'); rm.envMapIntensity = 1; rm.roughness = .42; this.rings = [-4.3, -2.95, -1.6].map((x, i) => { const m = new THREE.Mesh(lib.geoHi.ring, rm); m.position.x = x; m.castShadow = m.receiveShadow = true; m.userData.o = i * 1.3; this.spit.add(m); return m; }); [-2.3, .8].forEach((x) => { const f = new THREE.Mesh(new THREE.TorusGeometry(.13, .035, 10, 24), chrome); f.rotation.y = Math.PI / 2; f.position.x = x; this.spit.add(f); });
-    const glaze = edible(.34, .55, { envMapIntensity: .3 }); this.roast = new THREE.Group(); this.roast.position.set(2.05, -1.28, -.75); const bird = new THREE.Mesh(food('roast'), glaze); bird.castShadow = bird.receiveShadow = true; const skewer = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, 12, 16), chrome); skewer.rotation.z = Math.PI / 2; this.roast.add(bird, skewer); g.add(this.roast);
-    this.dr = new Drift(g, serve(['rosemary', 'garlic', 'rosemary'], edible(.5, .3)), [[-3.2, 1.2, -.7, .85, 1.5, [.3, 0, .7]], [.72, 1.3, -.8, .7, 1.7, [.4, 0, -.4]], [.55, -.75, .9, .62, 2.1, [.2, 0, -.9]]], 6); this.fat = new THREE.InstancedMesh(new THREE.SphereGeometry(.035, 12, 10), phys({ color: '#ffb84a', roughness: .1, clearcoat: 1, emissive: '#c45a08', emissiveIntensity: .5 }), 12); this.fat.frustumCulled = false; g.add(this.fat);
+    // The spit: a twisted square bar with a point, resting in the fork of a stand. Its own axis is x
+    const chrome = std({ color: '#dfe2e8', metalness: 1, roughness: .2, envMapIntensity: 1.9 }), dark = std({ color: '#6d6a6c', metalness: 1, roughness: .42, envMapIntensity: 1.2 }), add = (geo, par, mat = chrome) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; par.add(m); return m; };
+    this.spit = new THREE.Group(); g.add(this.spit); this.bar = new THREE.Group(); this.spit.add(this.bar); this.steel = add(new THREE.BufferGeometry(), this.bar);
+    const collar = (this.collar = [0, 0, 0].map(() => add(new THREE.CylinderGeometry(.115, .115, .07, 28).rotateZ(Math.PI / 2), this.bar))); collar.forEach((m) => { const b = add(new THREE.CylinderGeometry(.022, .022, .13, 12), m); b.position.y = .13; });
+    this.stand = new THREE.Group(); g.add(this.stand); add(new THREE.TorusGeometry(.1, .026, 10, 28, Math.PI).rotateZ(Math.PI), this.stand, dark); [-.1, .1].forEach((x) => (add(new THREE.CapsuleGeometry(.026, .1, 6, 12), this.stand, dark).position.set(x, .05, 0))); add(new THREE.CylinderGeometry(.032, .04, 3, 14).translate(0, -1.6, 0), this.stand, dark);
+    const rm = lib.mat.clone(); rm.color.set('#e6ad72'); rm.envMapIntensity = 1; rm.roughness = .42; this.rings = [0, 1.3].map((o) => { const m = add(lib.geoHi.ring, g, rm); m.userData = { o, a: 0, v: 0 }; return m; });
+    const glaze = edible(.34, .55, { envMapIntensity: .3 }); this.roast = new THREE.Group(); this.roast.position.set(2.05, -1.28, -.75); const bird = new THREE.Mesh(food('roast'), glaze); bird.castShadow = bird.receiveShadow = true; const skewer = new THREE.Mesh(new THREE.CylinderGeometry(.04, .04, 12, 16), chrome); skewer.rotation.z = Math.PI / 2; this.roast.add(bird, skewer); [-1, 1].forEach((s) => { const f = new THREE.Group(); f.position.x = s * .92; f.scale.x = -s; f.userData.s = s; (this.forks ||= []).push(f); add(new THREE.CylinderGeometry(.09, .09, .1, 22).rotateZ(Math.PI / 2), f); [-1, 1].forEach((k) => { add(new THREE.CapsuleGeometry(.02, .2, 6, 10), f).position.y = k * .12; const p = add(new THREE.CapsuleGeometry(.02, .36, 6, 10).rotateZ(Math.PI / 2), f); p.position.set(.19, k * .24, 0); }); this.roast.add(f); }); g.add(this.roast);
+    this.dr = new Drift(g, serve(['rosemary', 'garlic', 'rosemary'], edible(.5, .3)), [[-3.2, 1.2, -.7, .85, 1.5, [.3, 0, .7]], [.72, 1.3, -.8, .7, 1.7, [.4, 0, -.4]], [.55, -.75, .9, .62, 2.1, [.2, 0, -.9]]], 6); this.fat = new THREE.InstancedMesh(tear(), phys({ color: '#ffb84a', roughness: .1, clearcoat: 1, emissive: '#c45a08', emissiveIntensity: .5 }), 9); this.fat.frustumCulled = false; g.add(this.fat);
+    // Fat swells under the meat, lets go, and flares up where it hits the coals
+    this.drops = Array.from({ length: 9 }, (_, i) => ({ i, src: i % 5, on: -i * .37, p: V(), v: 0, s: .034 + (i % 3) * .007 })); this.flares = Array.from({ length: 5 }, () => { const u = { uT: { value: 0 }, uK: { value: 0 } }, m = new THREE.Mesh(new THREE.PlaneGeometry(.5, .8).translate(0, .4, 0), flameMat(u)); m.visible = false; m.renderOrder = 3; g.add(m); return { m, u, a: 0 }; }); this.nf = 0;
     const r = rng(4), coals = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.3, 0), std({ color: '#241512', roughness: 1, emissive: '#ff4a0a', emissiveIntensity: .2, flatShading: true }), 70), q = new THREE.Quaternion(), c = new THREE.Color(); for (let i = 0; i < 70; i++) { coals.setMatrixAt(i, mx.compose(V((r() - .5) * 10, -2.02 + r() * .16, -3 + r() * 5), q.setFromEuler(new THREE.Euler(r() * 6, r() * 6, 0)), V(1, .7, 1).multiplyScalar(.7 + r() * .7))); coals.setColorAt(i, c.setScalar(.4 + r())); } coals.material.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float dn=clamp(.62-.62*normal.y,0.,1.); totalEmissiveRadiance*=.05+5.*dn*dn; }'); }; coals.material.customProgramCacheKey = () => 'coal'; this.coals = coals; g.add(coals); this.sparks = embers(260); g.add(this.sparks.m);
   }
   step(l, dt, t, c) {
-    const S = this.app.eng.portrait ? .74 : 1.146, p = this.app.flavors.rest(4, this.rp ||= V()); this.roast.rotation.set(t * .55 + l * 3, 0, .04); this.dr.update(l, t); this.cb.forEach((m, i) => m.material.color.set('#ff6a16').multiplyScalar(.72 + .22 * Math.sin(t * 1.6 + i * 1.1))); this.coals.material.emissiveIntensity = .16 + .07 * Math.sin(t * 2.3); this.spit.position.copy(p); this.spit.rotation.set(0, -.16, .07); this.spit.children[0].rotation.x = t; this.sparks.set(t, .75, this.app.eng.dpr);
-    this.rings.forEach((m) => { m.scale.setScalar(S); m.rotation.set(0, 1.12, 0); m.rotateZ(t * .5 + m.userData.o + l * 4); }); const mx = (this.mx ||= new THREE.Matrix4()), k = (this.k ||= new THREE.Vector3()), q = (this.qq ||= new THREE.Quaternion()), s = (this.ss ||= new THREE.Vector3()); for (let i = 0; i < 12; i++) { const u = (t * .55 + i * .083 * 5.3) % 1, x = this.rings[i % 3].position.x * .985; k.set(p.x + x + Math.sin(i) * .1, p.y - S * .5 - u * u * 1.7, p.z); s.set(1, 1 + u * 1.2, 1).multiplyScalar(u < .1 ? u * 10 : 1); this.fat.setMatrixAt(i, mx.compose(k, q, s)); } this.fat.instanceMatrix.needsUpdate = true;
+    const { flavors, eng, sfx } = this.app, R = flavors.spit(), q = R.tilt(clamp(l, 0, .9)), mx = (this.mx ||= new THREE.Matrix4()), X = (this.X ||= V()).set(...R.dir(q)), Y = (this.Y ||= V()).set(...R.nor(q)), Z = (this.Z ||= V()).crossVectors(X, Y), Q = (this.Q ||= new THREE.Quaternion()), v = (this.v ||= V()), one = (this.one ||= V()); if (R !== this.R) { this.R = R; this.forge(R); }
+    this.front = eng.portrait ? -.45 : 1.5; // the pack stands in front of the spit when there is room beside it
+    if (eng.portrait) { this.roast.position.set(-.42, -1.42, -.75); this.roast.children[0].scale.setScalar(.72); this.forks.forEach((f) => { f.position.x = f.userData.s * .66; f.scale.set(-f.userData.s * .72, .72, .72); }); } else { this.roast.position.set(2.05, -1.28, -.75); this.roast.children[0].scale.setScalar(1); this.forks.forEach((f) => { f.position.x = f.userData.s * .92; f.scale.set(-f.userData.s, 1, 1); }); }
+    this.roast.rotation.set(t * .55 + l * 3, 0, .04); this.dr.update(l, t); this.cb.forEach((m, i) => m.material.color.set('#ff6a16').multiplyScalar(.72 + .22 * Math.sin(t * 1.6 + i * 1.1))); this.coals.material.emissiveIntensity = .16 + .07 * Math.sin(t * 2.3); this.sparks.set(t, .75, eng.dpr);
+    this.spit.position.set(...R.pivot); this.spit.quaternion.setFromRotationMatrix(mx.makeBasis(X, Y, Z)); this.turn = (this.turn || 0) + dt * .8 + (l - (this.pl ?? l)) * 5; this.bar.rotation.x = this.turn; this.stand.position.set(...R.pivot); this.stand.rotation.y = Math.PI / 2 - Math.atan2(R.sy, R.cy);
+    // Every other ring hangs by its inner edge and swings when the bar moves under it
+    const acc = clamp((q - (this.pq ?? q)) / Math.max(dt, .001), -6, 6); this.pq = q; this.rings.forEach((m, i) => { const u = m.userData; for (let n = 0; n < 4; n++) { u.v += (-70 * (u.a - (R.LEAN * q)) - 2.4 * u.v + acc * 5) * dt / 4; u.a += u.v * dt / 4; } const b = u.a + .03 * Math.sin(t * 1.7 + u.o), c = R.hang(R.slots[i], q, b, RING.R * R.S, RING.t * R.S); m.position.set(...c); m.scale.setScalar(R.S); m.quaternion.copy(R.attitude(b, t * .35 + u.o + l * 2, Q)); });
+    for (const d of this.drops) { const at = d.src < 2 ? v.copy(this.rings[d.src].position).setY(this.rings[d.src].position.y - (RING.R + RING.t) * R.S) : v.copy(this.roast.position).add(one.set((d.src - 3) * .42 + (d.i % 2) * .16, -.44, .04)); d.on += dt; const grow = clamp(d.on / 1.3); if (d.on < 1.3) { d.p.copy(at); d.p.y -= d.s * grow * .7; d.v = 0; } else { d.v += 9 * dt; d.p.y -= d.v * dt; if (d.p.y < -1.86) { this.flare(d.p); d.on = -.3 - Math.random() * 1.6; } } const k = d.on < 0 ? 0 : d.s * grow; this.fat.setMatrixAt(d.i, mx.compose(d.p, Q.identity(), one.set(k, k * (1 + Math.min(.7, d.v * .16)), k))); } this.fat.instanceMatrix.needsUpdate = true;
+    for (const f of this.flares) if (f.m.visible) { f.a += dt; const k = Math.min(1, f.a * 9) * Math.exp(-f.a * 3.4); f.u.uT.value = t + f.o; f.u.uK.value = clamp(k * 1.6); f.m.scale.set(.5 + k * .7, .3 + k * 1.1, 1); if (f.a > 1.1) f.m.visible = false; }
+    if (this.pl != null) { const past = (f0) => this.pl < f0 && l >= f0; if (past(R.land)) sfx.clink(); if (past(R.off - .06)) sfx.scrape(); } this.pl = l;
   }
+  flare(p) { const f = this.flares[this.nf = (this.nf + 1) % this.flares.length]; f.a = 0; f.o = p.x * 7; f.m.position.set(p.x, -1.98, p.z); f.m.visible = true; if (this.pl > -.2 && this.pl < .8) this.app.sfx.sizzle(); }
+  // The bar is cut to the length the ride was worked out for
+  forge(R) {
+    const k = R.S / 1.19, a = -5.6 * k, b = R.tip + R.piv, n = 220, geo = new THREE.BoxGeometry(b - a, 1, 1, n, 4, 4), P = geo.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i) + (a + b) / 2, w = x * 7.5 / k, e = clamp((b - x) / (.34 * k)), r = ROD * 1.5 * Math.pow(e, .6), y = P.getY(i), z = P.getZ(i), m = Math.max(Math.abs(y), Math.abs(z)), h = Math.hypot(y, z) || 1, q = lerp(m / h, 1, .16) * r; P.setXYZ(i, x, (y * Math.cos(w) - z * Math.sin(w)) * q, (y * Math.sin(w) + z * Math.cos(w)) * q); } geo.computeVertexNormals(); this.steel.geometry.dispose(); this.steel.geometry = geo;
+    R.slots = [-2.7, -3.72].map((s) => s * k); this.collar.forEach((m, i) => { m.position.x = R.piv + [-R.t - .035, R.slots[0] + .24 * k, R.slots[1] + .24 * k][i]; m.scale.setScalar(k); });
+    }
 }
 
 /* 6. Kornix 3D: everything is cubes */
@@ -189,30 +212,59 @@ const soft = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; retu
 export class Flavors {
   constructor(app) {
     this.app = app; app.flavors = this; const g = (this.group = new THREE.Group()); this.hemi = new THREE.HemisphereLight(); this.key = new THREE.DirectionalLight(); this.key.castShadow = true; const s = this.key.shadow; s.mapSize.set(1536, 1536); s.camera.left = s.camera.bottom = -4.6; s.camera.right = s.camera.top = 4.6; s.camera.far = 18; s.radius = 4; s.bias = -.0006; s.normalBias = .025; this.p1 = new THREE.PointLight('#fff', 1, 12, 1.6); this.p2 = new THREE.PointLight('#fff', 1, 12, 1.6); g.add(this.hemi, this.key, this.key.target, this.p1, this.p2);
-    this.n = FLAVORS.length; this.ratio = 2.5; this.r = this.i = this.f = this.k = 0; this.worlds = FLAVORS.map((f) => { const [C, look] = LOOK[f.id], w = new C(app, f, look); g.add(w.group); return w; }); this.ringPose = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), V(.88, .1, .46).normalize()); this.eye = V();
+    this.n = FLAVORS.length; this.ratio = 2.5; this.r = this.i = this.f = this.k = 0; this.worlds = FLAVORS.map((f) => { const [C, look] = LOOK[f.id], w = new C(app, f, look); g.add(w.group); return w; }); this.eye = V();
   }
   rig(w) {
     const L = w.look, sc = this.app.eng.scene, { chip } = this.app; this.worlds.forEach((o) => (o.group.visible = o === w)); this.hemi.color.copy(L.hemiA); this.hemi.groundColor.copy(L.hemiB); this.hemi.intensity = L.hemi; this.key.color.copy(L.key); this.key.intensity = L.keyI; this.key.position.set(...L.keyP); [['p1', this.p1], ['p2', this.p2]].forEach(([k, p]) => { p.color.copy(L[k][0]); p.intensity = L[k][1]; p.position.set(...L[k].slice(2)); }); sc.environment = this.app.envs[L.env]; sc.environmentIntensity = L.envI; sc.environmentRotation.set(0, 0, 0); sc.fog.color.copy(L.fog[0]); sc.fog.near = L.fog[1]; sc.fog.far = L.fog[2];
     chip.setVox(w.f.id === 'kornix' ? (w === this.worlds[this.i] ? 1 - sseg(this.f, .3, .5) : 1) : 0); chip.style(L.toon, L.hot);
   }
   show() { this.rig(this.worlds[this.i]); }
+  // Every world takes its first steps while the page loads, so none of them does it in the middle of the ride
+  prime() { for (const w of this.worlds) for (let i = 0; i < 3; i++) { w.off = 0; w.step(-.9, 1 / 60, i / 60, this.app.chip); } this.worlds[4].pl = null; }
   // Where the chip settles in world i, on screen or (with out) in space
   rest(i, out) { const { eng } = this.app, pt = eng.portrait, x = pt ? .26 : -.045 + (i % 2 ? .02 : 0), y = pt ? .02 : [-.16, -.12, -.02, -.12, -.08, -.1, -.14, -.12][i]; if (!out) return { x, y }; const T = Math.tan(eng.camera.fov * Math.PI / 360) * 5.7; return out.set(x * T * eng.aspect, y * T, 1.3); }
   size(i) { return this.app.eng.portrait ? .27 : [.42, .43, .4, .43, .42, .47, .47, .45][i]; }
-  // From the tunnel straight to the first resting place, in one glide across both acts. u: flavour pages before (-) or after the first page starts
-  landing(from, u, to = this.rest(0)) { const e = sseg(u, -.95, .3); return { x: lerp(from.x, to.x, e), y: lerp(from.y, to.y, e) + Math.sin(Math.PI * e) * .1, d: lerp(from.d, 5.7, e), h: lerp(from.h, this.size(0), e) }; }
+  // Out of the bag and into the cheese: one flight that both acts read. u: flavour pages before (-) or after the first one starts
+  flight() {
+    const { app } = this, { eng, tunnel } = app, key = `${eng.aspect.toFixed(3)} ${this.ratio.toFixed(3)}`; if (this.fkey === key) return this.fly; this.fkey = key; const u0 = -.8, p0 = 1 + u0 / this.ratio, P = tunnel.path(p0), T = this.tan(), r = this.rest(0, V());
+    const F = (this.fly = new Catch({ u0, from: this.out(P, p0, false, V()).toArray(), speed: (tunnel.z(p0 - .001) - tunnel.z(p0 + .001)) / .002 / this.ratio, rest: r.toArray(), hit: [r.x + .12, r.y + .42, 1.7] })); F.p0 = p0; F.P = P; F.S0 = P.h * 2 * T * P.d / 1.15; F.S1 = this.size(0) * 2 * T * 5.7 / 1.15; F.from = V(...F.at(u0)); F.point = F.at(F.hit); return F;
+  }
+  tan() { return Math.tan(this.app.eng.camera.fov * Math.PI / 360); }
+  // Where a spot on the tunnel's screen is in the first world
+  out(P, p, hand, v) { const { app } = this, { mouse, eng } = app, m = [mouse.x, mouse.y], q = (this.oq ||= new THREE.Quaternion()), c = (this.oc ||= V()), T = this.tan() * P.d; if (!hand) mouse.x = mouse.y = 0; app.tunnel.pose(p, c, q); [mouse.x, mouse.y] = m; v.set(P.x * T * eng.aspect, P.y * T, -P.d).applyQuaternion(q).add(c); v.z += 7 - END; return v; }
+  caught(u) {
+    const { app } = this, cam = app.eng.camera, F = this.flight(), v = (this.cv ||= V()).set(...F.at(u, this.ca ||= [])), w = 1 - sseg(u, F.u0, F.hit); if (w > 0) v.addScaledVector(this.out(F.P, F.p0, true, this.cw ||= V()).sub(F.from), w);
+    const c = (this.sp ||= V()).copy(cam.position), q = (this.sq ||= new THREE.Quaternion()).copy(cam.quaternion); if (u < 0) this.turnTo(1 + u / this.ratio); const s = app.toCam(v); cam.position.copy(c); cam.quaternion.copy(q); cam.updateMatrixWorld();
+    return { x: s.x, y: s.y, d: s.d, h: lerp(F.S0, F.S1, sseg(u, F.u0, F.hit + .12)) * 1.15 / (2 * this.tan() * s.d), a: 'curly', b: 'potato', k: seg(u, F.hit + .02, F.hit + .36), fa: 'ketchup', fb: 'cheese', melt: .8, flip: .2, zeta: lerp(1, .5, sseg(u, F.hit - .03, F.hit + .06)), goo: cover(u, F.hit) };
+  }
+  // The rotisserie ride. The ring starts just above the picture, where the pizza page leaves it
+  spit() {
+    const { eng } = this.app, key = eng.aspect.toFixed(3); if (this.skey === key) return this.ride; this.skey = key; const pt = eng.portrait, T = this.tan(), r = this.rest(4, V()); if (pt) { r.x = -.3 * T * 5.7 * eng.aspect; r.y -= .06 * T * 5.7; }
+    return (this.ride = new Ride(r.toArray(), this.size(4) * 2 * T * 5.7 / 1.15, { top: 1.11 * T * 5.3, ...(pt ? { yaw: .75, tip: 1.15, up: .46 } : {}) }));
+  }
+  spun(f, k, chip) { // the chip while the steel has it: place, size and attitude
+    const R = this.spit(), a = R.at(f, this.ra ||= []), v = (this.rv ||= V()).set(a[0], a[1], a[2]), b = a[3], e = (hoopR(chip.spin) - R.R / R.S) * R.S * sseg(f, R.land - .05, R.land); v.x += Math.sin(b) * R.cy * e; v.y -= Math.cos(b) * e; v.z += Math.sin(b) * R.sy * e; v.y += SINK * k;
+    const s = this.app.toCam(v); return { ...s, h: R.S * 1.15 / (2 * this.tan() * s.d), quat: R.attitude(b, chip.spin, this.rq ||= new THREE.Quaternion()) };
+  }
   goal(p) {
     const n = this.n, r = (this.r = clamp(p * n, 0, n - .0005)), i = (this.i = Math.floor(r)), f = (this.f = r - i), k = (this.k = sseg(f, .62, 1)), j = (i + 1) % n, pt = this.app.eng.portrait, id = FLAVORS[i].id, spit = id === 'poulet', o = this.rest(i), H = this.size(i);
     // Down from the top edge, a pause in the middle, out through the bottom; then the seam carries it up to the next top edge
-    const inn = i ? sseg(f, 0, spit ? .2 : .33) : 1, out = sseg(f, spit ? .57 : .47, .75), stay = lerp(TOP, o.y, inn) - .05 * Math.sin(Math.PI * seg(f, .2, .62)), fall = lerp(stay, -.8, out), ride = soft(lerp(-SEAM, SEAM, k) - .2, TOP, .3), y = -soft(-fall, -ride, .25), side = spit ? (pt ? .75 : .32) * (1 - sseg(f, .17, .33) + sseg(f, .46, .57)) : 0, home = (i ? sseg(f, .02, .3) : 1) * (1 - sseg(f, .5, .8));
-    const g = { x: (o.x + side) * home + Math.sin(f * Math.PI * 2) * (spit ? 0 : .035), y, d: 5.7, h: lerp(pt ? .25 : .38, H, home), a: shapeOf(i), b: shapeOf(j), k: seg(f, .68, .97), fa: id, fb: FLAVORS[j].id, pose: spit ? this.ringPose : null, poseK: spit ? sseg(f, .03, .16) * (1 - sseg(f, .57, .68)) : 0, stiff: 110 };
-    return i === 0 && f < .3 ? { ...g, ...this.landing(this.app.tunnel.path(1), f, g) } : g;
+    const { chip } = this.app, next = FLAVORS[j].id === 'poulet' ? this.spun(0, 0, chip) : null, top = next ? next.y : TOP, end = sseg(f, .74, 1), rise = lerp(-SEAM, SEAM, k) - .2, ride = soft(rise, top, .3) + (next ? (top - soft(SEAM - .2, top, .3)) * end : 0), home = (i ? sseg(f, .02, .3) : 1) * (1 - sseg(f, .5, .8)), low = pt ? .25 : .38;
+    const g = { d: next ? lerp(5.7, next.d, end) : 5.7, h: lerp(next ? lerp(low, next.h, end) : low, H, home), a: shapeOf(i), b: shapeOf(j), k: seg(f, .68, .97), fa: id, fb: FLAVORS[j].id, stiff: 110, ...(next ? { quat: next.quat, lockQ: sseg(f, .82, 1) } : {}) };
+    if (spit) {
+      const R = this.spit(), s = this.spun(f, k, chip), go = sseg(f, .74, .97), hold = 1 - sseg(f, R.off + .01, R.off + .09); return { ...g, x: soft(s.x, .62, .4) * (1 - go), y: -soft(-Math.max(s.y, -3), -ride, .25), d: lerp(s.d, 5.7, go), h: lerp(s.h, low, go), quat: s.quat, lock: sseg(f, 0, .04) * hold, lockQ: 1 - sseg(f, R.off + .02, .8) };
+    }
+    const inn = i ? sseg(f, 0, .33) : 1, out = sseg(f, .47, .75), stay = lerp(TOP, o.y, inn) - .05 * Math.sin(Math.PI * seg(f, .2, .62)), fall = lerp(stay, -.8, out); g.x = o.x * home + Math.sin(f * Math.PI * 2) * .035 + (next ? next.x * end : 0); g.y = -soft(-fall, -ride, .25);
+    if (i || f > .7) return g;
+    // The first page starts in the strings
+    const c = this.caught(f), m = sseg(f, .3, .5), low2 = lerp(c.goo.low, 1.25, sseg(f, .49, .62)); return { ...g, x: lerp(c.x, g.x, m), y: lerp(c.y, g.y, m), d: lerp(c.d, g.d, m), h: lerp(c.h, g.h, m), ...(f < .2 ? { a: c.a, b: c.b, k: c.k, fa: c.fa, fb: c.fb, melt: c.melt, flip: c.flip } : {}), zeta: lerp(c.zeta, 1, sseg(f, .5, .6)), goo: { cover: c.goo.cover, low: low2 } };
   }
   pre() { const { eng, mouse } = this.app, c = eng.camera; c.position.set(mouse.x * .22, mouse.y * .12, 7); c.up.set(0, 1, 0); c.lookAt(mouse.x * .05, 0, 0); }
   near(p) { return p * this.n > this.n - .38; }
   link() { return { seam: true, k: this.k, goo: this.worlds[this.i].look.goo, seed: this.i, soft: .16 }; }
   // Coming out of the bag: the camera is still behind the first world, flying up to it
-  arrive(from, p) { const { eng } = this.app, c = eng.camera; this.r = this.i = this.f = this.k = 0; this.lead = (p - 1) * this.ratio; const z = c.position.z - END, x = c.position.x, y = c.position.y, q = (this.q ||= new THREE.Quaternion()).copy(c.quaternion), e = sseg(p, .72, 1); this.pre(); c.position.set(lerp(x, c.position.x, e), lerp(y, c.position.y, e), 7 + z); c.quaternion.copy(q.slerp(c.quaternion, e)); c.updateMatrixWorld(); }
+  arrive(from, p) { this.r = this.i = this.f = this.k = 0; this.lead = (p - 1) * this.ratio; this.turnTo(p); }
+  turnTo(p) { const c = this.app.eng.camera, z = c.position.z - END, x = c.position.x, y = c.position.y, q = (this.q ||= new THREE.Quaternion()).copy(c.quaternion), e = sseg(p, .72, 1); this.pre(); c.position.set(lerp(x, c.position.x, e), lerp(y, c.position.y, e), 7 + z); c.quaternion.copy(q.slerp(c.quaternion, e)); c.updateMatrixWorld(); }
   update(p, dt, t, early) {
     const { app, worlds: W, i, f, k } = this, { eng, chip } = app, a = W[i], b = W[i + 1], cam = eng.camera; this.eye.copy(cam.position);
     const at = (off) => { cam.position.copy(this.eye); cam.position.y += off; cam.updateMatrixWorld(); chip.place(cam); }, run = (w, l, off) => { at(off); w.off = off * -.3; w.place(l, t); w.step(l, dt, t, chip); const u = w.bg.material.uniforms; u.uT.value = t; u.uAsp.value = eng.aspect; u.uOff.value = w.off; };

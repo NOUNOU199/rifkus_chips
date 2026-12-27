@@ -25,7 +25,7 @@ It plays as one continuous shot. Each scene hands the chip to the next one, with
 
 1. Night over the casbah, the bag on its rope
 2. The bag tears open, the chip comes out, then drops back in through the opening
-3. The flight through the inside of the bag. The chip turns from a cone into a ring, then into a potato chip, and the way out is a hole in the melted cheese of the first flavour
+3. The flight through the inside of the bag. The chip turns from a cone into a ring, then into a potato chip. It flies out of the open end into strings of melted cheese, which stretch, cover it while it changes shape, and leave it hanging in the first flavour
 4. The eight flavours. The chip comes in from the top (in the first one, straight out of the bag), leaves by the bottom, and changes shape on the way
 
    | Flavour | Chip shape | 3D style |
@@ -34,7 +34,7 @@ It plays as one continuous shot. Each scene hands the chip to the next one, with
    | Chicken | Long potato chip | Claymation |
    | Ketchup | Curled potato chip | Liquid |
    | Pizza | Ring | Pop-art comic |
-   | Poulet rôti | Hoop | Chrome rotisserie |
+   | Poulet rôti | Hoop | Rotisserie: the ring drops onto the steel spit, hangs, slides off the point and falls |
    | Kornix 3D | Cone | Voxels |
    | Mhajeb harrin | Corn cone | Moving zellige tiles |
    | Harissa | Lattice | Fire |
@@ -47,6 +47,8 @@ It plays as one continuous shot. Each scene hands the chip to the next one, with
 - Text: `index.html` and `src/flavors.js`
 - Flavour worlds: `src/acts/flavors.js`
 - Food in the worlds (cheese, tomatoes, chili and so on): `src/gl/sculpt.js`
+- The cheese strings that catch the chip: `src/gl/strings.js`
+- The ring on the spit (gravity, friction, slope of the bar): `src/gl/spit.js`
 - The travelling chip and its shapes: `src/gl/herochip.js`
 - The packs, inside and out: `src/gl/bag.js`
 - The number of packs at the end and where they sit: `PACKS` in `src/acts/terrace.js`
