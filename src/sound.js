@@ -11,7 +11,7 @@ const CUE = {
   boing: [.6, .08, .08, .06], cluck: [.6, .12, .12, .05], peep: [.4, .14, .07, .1], giggle: [.55, .16, .1, .06], blip: [.32, .06, .04, 0], jump: [.4, .06, .06, .04], level: [.36, .1, .4, 0], tile: [.45, .16, .03, .08], ripple: [.5, .18, .3, .03], bell: [.42, .3, .03, 0],
   zap: [.4, .14, .1, 0], cutoff: [.45, .14, .1, 0], pow: [.9, .1, .2, .03], whoomp: [.9, .14, .3, .04], swell: [.55, .3, 1, 0],
 };
-const BED = { air: .85, fire: .9, rip: 1.3, goo: 1, night: .3, inside: .3, day: .5, party: .85, hum: .4, groove: .42, arcade: .3, pan: .55 };
+const BED = { air: .85, fire: .9, rip: 1.3, goo: 1, night: .3, inside: .3, day: .5, hum: .4, groove: .42, arcade: .3, pan: .55 };
 const room = (c, s, hz) => { const n = Math.floor(c.sampleRate * s), b = c.createBuffer(2, n, c.sampleRate), k = Math.exp(-6.283 * hz / c.sampleRate); for (let j = 0; j < 2; j++) { const d = b.getChannelData(j); let y = 0; for (let i = 0; i < n; i++) { y = (Math.random() * 2 - 1) * (1 - k) + y * k; d[i] = y * Math.exp(-6.5 * i / n); } } const v = c.createConvolver(); v.buffer = b; return v; };
 
 export class Sfx {
@@ -55,10 +55,10 @@ export class Sfx {
   tick(app, id, p, dt) {
     if (!this.live || !this.man || !this.c) return; const { was } = this, { street: S, flavors: F, terrace: R } = app, u = (a, b) => sseg(p, a, b), is = (k, v = 1) => (id === k ? v : 0), speed = (k, x) => { const d = Math.abs(x - (was[k] ?? x)) / Math.max(dt, .004); was[k] = x; return d; };
     const w = (this.v = damp(this.v, 1 - Math.exp(-Math.abs(app.vel) / 16), 5, dt)), early = id === 'hero' || id === 'tear', day = early ? S.day : 0, open = 1 - is('tear', u(.78, .94)), shut = is('tear', u(.8, .95)) + is('tunnel', 1 - u(.88, 1)), mix = (...a) => is('flavors', lerp(a[F.i] || 0, a[F.i + 1] || 0, F.k));
-    this.bed('air', w * (.22 + .7 * w) * (1 - .4 * shut), .75 + w * .5, 300 + 2600 * w * w, .1); this.bed('night', (early ? (1 - day) * open : 0) + is('terrace', .3)); this.bed('day', early * day * .55 * open + is('line', 1 - u(.88, 1)) + mix(0, .5)); this.bed('inside', shut);
+    this.bed('air', w * (.22 + .7 * w) * (1 - .4 * shut), .75 + w * .5, 300 + 2600 * w * w, .1); this.bed('night', (early ? (1 - day) * open : 0) + is('line', .8 * u(.8, 1)) + is('terrace', .8)); this.bed('day', early * day * .55 * open + is('line', 1 - u(.88, 1)) + mix(0, .5)); this.bed('inside', shut);
     const peel = S.bag.u.uPeel.value; this.bed('rip', is('tear', Math.min(1, speed('peel', peel) * 1.5)), .8 + peel * .5, 16000, .05);
     this.bed('goo', Math.min(1, speed('seam', id === 'flavors' ? F.i + F.k : id === 'line' ? 8 + u(.85, 1) : 0) * .8) * (id === 'flavors' || id === 'line') + mix(.14, 0, .36), 1, 5000, .12);
-    this.bed('groove', mix(0, 0, 0, 1)); this.bed('arcade', mix(0, 0, 0, 0, 0, 1)); this.bed('pan', mix(.16, 0, 0, 0, .3, 0, 1)); this.bed('fire', mix(0, 0, 0, 0, .34, 0, 0, .32 + .6 * (F.worlds[7].h || 0))); this.bed('party', is('line', u(.5, 1) * .2) + is('terrace', .22 + .5 * u(0, .35)), 1, id === 'terrace' ? lerp(700, 6500, u(0, .35)) : lerp(320, 700, u(.5, 1)), .3); this.bed('hum', is('terrace', (R.glow || 0) * .5), 1, 9000, .02);
+    this.bed('groove', mix(0, 0, 0, 1)); this.bed('arcade', mix(0, 0, 0, 0, 0, 1)); this.bed('pan', mix(.16, 0, 0, 0, .3, 0, 1)); this.bed('fire', mix(0, 0, 0, 0, .34, 0, 0, .32 + .6 * (F.worlds[7].h || 0))); this.bed('hum', is('terrace', (R.glow || 0) * .3), 1, 9000, .02);
     this.near.gain.value = 1.6 * shut + is('flavors', .5); this.far.gain.value = open * (id === 'tunnel' ? 0 : id === 'flavors' ? .45 : 1);
 
     // Along the way
