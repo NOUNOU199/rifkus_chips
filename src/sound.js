@@ -59,10 +59,10 @@ export class Sfx {
 
   // The city wakes up: a breath of wind, a deep hit when the light arrives, and the cones laughing
   win() { this.play('swell'); [[-.45, 0, 1], [-.2, .375, 1.12], [.5, .625, .92]].forEach(([pan, at, rate], v) => this.play('giggle', { v, pan, at: 1.5 + at, rate, g: .7 })); }
-  // Every page says hello in its own way, on the beat
+  // Every page says hello in its own way, on the beat (the cheese one stays silent)
   hello(n) {
     const w = this.beat(), P = (k, o = {}) => this.play(k, { ...o, at: (o.at || 0) + w }); ({
-      0: () => { P('squish'); P('blub', { at: .125, pan: -.4 }); P('blub', { at: .25, pan: .4 }); }, 1: () => { P('boing'); P('cluck', { at: .25, pan: .5, g: .8 }); P('peep', { at: 1, pan: .7, g: .7 }); }, 2: () => { P('splash'); P('blub', { at: .5, pan: .3 }); P('blub', { at: .75, pan: -.3 }); }, 3: () => P('pow'),
+      1: () => { P('boing'); P('cluck', { at: .25, pan: .5, g: .8 }); P('peep', { at: 1, pan: .7, g: .7 }); }, 2: () => { P('splash'); P('blub', { at: .5, pan: .3 }); P('blub', { at: .75, pan: -.3 }); }, 3: () => P('pow'),
       4: () => { P('sizzle', { g: 1.3 }); P('clink', { g: .4, at: .125, pan: -.4 }); }, 5: () => P('level'), 6: () => P('ripple'), 7: () => P('whoomp'),
     })[n]?.();
   }
@@ -82,7 +82,7 @@ export class Sfx {
 
     // Along the way
     const P = (k, o) => this.play(k, o), z = id === 'hero' ? -1 : id === 'tear' ? p : id === 'tunnel' ? 1 + p : 9, a = this.z ?? z, by = (x) => z < 9 && a < x && z >= x && z - x < .3; this.z = z;
-    if (by(.1)) P('swish', { g: .8 }); if (by(.4)) P('foil', { g: 1.2 }); if (by(.5)) { P('toss'); P('rattle', { at: .06 }); P('pop', { at: .02 }); } if (by(.6)) { P('off', { pan: .6 }); P('swish', { pan: .7, at: .1, g: .6 }); } if (by(.8)) P('swish', { rate: .8 }); if (by(.84)) P('dive'); if (by(.9)) P('foil', { g: .8 }); if (by(1.82)) P('woosh', { rate: .85, g: 1.1 }); if (id === 'flavors' && a < 9 && a > 1.7) P('sub', { at: this.beat() });
+    if (by(.1)) P('swish', { g: .8 }); if (by(.4)) P('foil', { g: 1.2 }); if (by(.5)) { P('toss'); P('rattle', { at: .06 }); P('pop', { at: .02 }); } if (by(.6)) { P('off', { pan: .6 }); P('swish', { pan: .7, at: .1, g: .6 }); } if (by(.8)) P('swish', { rate: .8 }); if (by(.84)) P('dive'); if (by(.9)) P('foil', { g: .8 }); if (by(1.82)) P('woosh', { rate: .85, g: 1.1 });
     if (id === 'tunnel' && (this.run -= Math.abs(app.vel) * dt) < 0) { this.run = 2 + Math.random() * 5; const pan = Math.random() < .5 ? -.8 : .8; P(Math.random() < .6 ? 'crumb' : 'foil', { pan, g: .8, rate: .9 }); }
     const r = id === 'flavors' ? F.i + F.k : null, seam = r === null ? null : Math.floor(r + (r >= (this.r ?? r) ? .88 : .12)); if (seam !== null && this.seam != null && seam !== this.seam) P('woosh', { pan: seam % 2 ? -.25 : .25 }); this.seam = seam; this.r = r;
     const page = id === 'flavors' ? F.i + (F.k > .55 ? 1 : 0) : null; if (page !== null && this.page != null && page !== this.page) this.hello(page); this.page = page;
