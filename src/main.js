@@ -111,11 +111,11 @@ async function boot() {
 
 function wire(app, acts, lenis) {
   const { sfx } = app, un = () => sfx.unlock(); ['pointerdown', 'keydown'].forEach((k) => addEventListener(k, un, { capture: true }));
-  $('#snd').addEventListener('click', (e) => { const b = e.currentTarget, on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); sfx.set(on); if (on) sfx.play('crunch'); });
+  $('#snd').addEventListener('click', (e) => { const b = e.currentTarget, on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); sfx.set(on); if (on) sfx.play('crunch'); }); addEventListener('click', (e) => { if (e.target.closest?.('.btn, .logo')) sfx.play('ui'); });
   $('#go').addEventListener('click', (e) => { e.preventDefault(); const a = acts.find((k) => k.id === 'flavors'); lenis.scrollTo(a.top + a.h * .045, { duration: calm ? 0 : 7.5, easing: (t) => t * t * (3 - 2 * t) }); });
   $('.logo').addEventListener('click', (e) => { e.preventDefault(); lenis.scrollTo(0, { immediate: true }); });
   addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') { app.to.x = (e.clientX / innerWidth) * 2 - 1; app.to.y = -((e.clientY / innerHeight) * 2 - 1); } });
-  addEventListener('keydown', (e) => { if (e.code === 'KeyP') autopilot(app, lenis); if (e.code === 'KeyH') document.body.classList.toggle('film'); });
+  addEventListener('keydown', (e) => { if (e.code === 'KeyP') autopilot(app, lenis); if (e.code === 'KeyH') document.body.classList.toggle('film'); if (e.code === 'KeyM') sfx.tuneOn = !sfx.tuneOn; });
 }
 
 // Hands-free run for screen recording: open with ?auto (or ?auto=60 for a 60 second run), or press P.

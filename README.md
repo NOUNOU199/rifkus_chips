@@ -17,7 +17,8 @@ Then open the address it prints. `npm run build` writes the finished site to `di
 - For a vertical video, make the browser window tall and narrow before you start. The page switches to its phone layout.
 - Press **H** to hide the logo, the sound button and the rope.
 - Add `?hq` to stop the page from lowering its resolution to stay smooth (`?hq&auto=45` works too). Use it only when nothing heavy is running on the computer.
-- Click the page once before filming, because browsers only allow sound after a click.
+- Click the page once before filming, because browsers only allow sound after a click. The music starts with that click too.
+- Press **M** to turn off only the music and keep the sound effects, for example if you want to add your own track to the video.
 
 ## Things to click
 
@@ -67,8 +68,8 @@ It plays as one continuous shot. Each scene hands the chip to the next one, with
 - The number of packs at the end and where they sit: `PACKS` in `src/acts/terrace.js`
 - Pack pictures: `public/packs/`
 - What each click does: the `touch` and `poke` parts of the files in `src/acts/`. The click itself is handled in `src/poke.js`, and crumbs and flying chips in `src/gl/fx.js`
-- Sounds: `src/sound.js` (when they play, and how loud: `CUE` and `BED` at the top) and `public/sounds/`
+- Music and sounds: `src/sound.js` (how loud: `MUSIC`, `CUE` and `BED` at the top) and `public/sounds/`. The music follows the scroll: far away at night, muffled inside the bag, open for the flavours. It loops from second 32 to second 96, where the tune repeats itself
 
 The logo and pack pictures belong to Rifkus. The backs of the bags are drawn for this concept and are not the real ones.
 
-Bites, crunches, knocks and splashes are recordings by Gravity Sound (licence CC BY 4.0). If you publish the site, keep `public/sounds/CREDITS.txt` with it.
+The music is "Lazy Camel" by Michael Ramir C. (Mixkit free licence). Most sound effects are Mixkit recordings, and some are by Gravity Sound (CC BY 4.0, credit needed). If you publish the site, keep `public/sounds/CREDITS.txt` with it: it lists what each licence allows.
