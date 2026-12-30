@@ -2,6 +2,8 @@
 
 Unofficial concept site. One 3D chip follows the scroll and changes shape for each of the eight flavours, and every flavour has its own 3D style.
 
+**Open it: https://nounou199.github.io/rifkus_chips/**
+
 ## Run it
 
 ```sh
